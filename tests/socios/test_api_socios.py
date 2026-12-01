@@ -1,7 +1,8 @@
 import os
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -14,6 +15,8 @@ VALIDO = {"nombre": "Ana", "apellidos": "García", "email": "ana@example.com"}
 def client():
     url = os.getenv("TEST_DATABASE_URL")
     if not url:
+        if os.getenv("CI", "").lower() == "true":
+            pytest.fail("TEST_DATABASE_URL es obligatorio en CI")
         pytest.skip("Configura TEST_DATABASE_URL con una base PostgreSQL local de pruebas")
     parsed = make_url(url)
     if (parsed.get_backend_name() != "postgresql" or
@@ -39,12 +42,26 @@ def client():
         engine.dispose()
 
 
-def test_alta_y_consulta(client):
+@pytest.fixture
+def database_today(client):
+    engine = create_engine(os.environ["TEST_DATABASE_URL"])
+
+    def current_date():
+        with engine.connect() as connection:
+            return connection.scalar(text("SELECT CURRENT_DATE"))
+
+    try:
+        yield current_date
+    finally:
+        engine.dispose()
+
+
+def test_alta_y_consulta(client, database_today):
     respuesta = client.post("/socios", json=VALIDO | {"telefono": "600123456"})
     assert respuesta.status_code == 201
     socio = respuesta.json()
     assert socio["activo"] is True
-    assert socio["fecha_alta"]
+    assert socio["fecha_alta"] == database_today().isoformat()
     assert socio["telefono"] == "600123456"
     assert client.get(f"/socios/{socio['id']}").json() == socio
     assert socio in client.get("/socios").json()
@@ -58,7 +75,11 @@ def test_sin_telefono(client):
 
 def test_duplicado(client):
     assert client.post("/socios", json=VALIDO).status_code == 201
-    assert client.post("/socios", json=VALIDO).status_code == 409
+    respuesta = client.post("/socios", json=VALIDO)
+    assert respuesta.status_code == 409
+    assert respuesta.json() == {
+        "detail": "Ya existe un socio con ese correo electrónico"
+    }
     assert len(client.get("/socios").json()) == 1
     assert client.post("/socios", json=VALIDO | {"email": "otro@example.com"}).status_code == 201
 
@@ -83,7 +104,9 @@ def test_listado_vacio(client):
 
 
 def test_socio_no_encontrado(client):
-    assert client.get("/socios/999999").status_code == 404
+    respuesta = client.get("/socios/999999")
+    assert respuesta.status_code == 404
+    assert respuesta.json() == {"detail": "Socio no encontrado"}
 
 
 def test_restriccion_real(client, monkeypatch):

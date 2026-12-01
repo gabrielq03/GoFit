@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
@@ -23,4 +23,11 @@ class SocioResponse(BaseModel):
     fecha_alta: date
     activo: bool
 
+
+class ErrorResponse(BaseModel):
+    detail: str
+
+
+class ValidationErrorResponse(BaseModel):
+    detail: list[dict[str, Any]]
 
