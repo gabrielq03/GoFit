@@ -112,3 +112,21 @@ Errores:
 | 404 | No existe un socio con ese identificador | `{"detail":"Socio no encontrado"}` |
 | 422 | El identificador no es un entero válido | `{"detail":[{"loc":["path","socio_id"],"msg":"Input should be a valid integer","type":"int_parsing"}]}` |
 | 500 | Error interno al consultar el socio | Error interno del servidor |
+
+## Dar de baja un socio
+
+`DELETE /socios/{socio_id}`
+
+Marca el socio como inactivo (`activo: false`) sin borrar sus datos.
+
+Ejemplo: `DELETE /socios/1`
+
+Respuesta `204 No Content`, sin cuerpo.
+
+Errores:
+
+| Código | Motivo | Ejemplo |
+|---|---|---|
+| 404 | No existe un socio con ese identificador | `{"detail":"Socio no encontrado"}` |
+| 422 | El identificador no es un entero válido | `{"detail":[{"loc":["path","socio_id"],"msg":"Input should be a valid integer","type":"int_parsing"}]}` |
+| 500 | Error de base de datos al dar de baja | `{"detail":"Error al dar de baja el socio"}` |
