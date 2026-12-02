@@ -130,3 +130,6 @@ Errores:
 | 404 | No existe un socio con ese identificador | `{"detail":"Socio no encontrado"}` |
 | 422 | El identificador no es un entero válido | `{"detail":[{"loc":["path","socio_id"],"msg":"Input should be a valid integer","type":"int_parsing"}]}` |
 | 500 | Error de base de datos al dar de baja | `{"detail":"Error al dar de baja el socio"}` |
+
+Además, cancela sus reservas con fecha posterior a hoy y libera esas plazas.
+Las reservas de hoy y las anteriores se conservan.

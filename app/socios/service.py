@@ -1,7 +1,10 @@
-from sqlalchemy import select
+from datetime import date
+
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.inscripciones.models import Inscripcion
 from app.socios.models import Socio
 from app.socios.schemas import SocioCreate
 
@@ -47,6 +50,15 @@ def listar_socios(db: Session) -> list[Socio]:
 def obtener_socio_por_id(db: Session, socio_id: int) -> Socio | None:
     return db.get(Socio, socio_id)
 
+def cancelar_reservas_futuras(db: Session, socio_id: int) -> None:
+    db.execute(
+        delete(Inscripcion).where(
+            Inscripcion.socio_id == socio_id,
+            Inscripcion.fecha_clase > date.today(),
+        )
+    )
+
+
 def dar_de_baja_socio(db: Session, socio_id: int) -> Socio | None:
     socio = obtener_socio_por_id(db, socio_id)
     if socio is None:
@@ -54,6 +66,7 @@ def dar_de_baja_socio(db: Session, socio_id: int) -> Socio | None:
 
     socio.activo = False
     try:
+        cancelar_reservas_futuras(db, socio_id)
         db.commit()
     except SQLAlchemyError:
         db.rollback()
