@@ -60,3 +60,10 @@ def test_dar_de_baja_socio_inexistente():
     db.get.return_value = None
     assert service.dar_de_baja_socio(db, 999999) is None
     db.commit.assert_not_called()
+
+
+def test_cancelar_reservas_futuras():
+    db = Mock(spec=Session)
+    service.cancelar_reservas_futuras(db, 1)
+    db.execute.assert_called_once()
+    db.commit.assert_not_called()

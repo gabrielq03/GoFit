@@ -1,12 +1,16 @@
 import os
+from datetime import date, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+from app.clases.models import Clase, Entrenador
 from app.core.database import get_db
+from app.inscripciones.models import Inscripcion
 from app.main import app
+
 
 VALIDO = {"nombre": "Ana", "apellidos": "García", "email": "ana@example.com"}
 
@@ -130,3 +134,24 @@ def test_baja_socio_no_encontrado(client):
     respuesta = client.delete("/socios/999999")
     assert respuesta.status_code == 404
     assert respuesta.json() == {"detail": "Socio no encontrado"}
+
+
+def test_baja_cancela_solo_reservas_futuras(client):
+    socio_id = client.post("/socios", json=VALIDO).json()["id"]
+    db = next(app.dependency_overrides[get_db]())
+    entrenador = Entrenador(nombre="Luis", apellidos="Pérez", email="luis@example.com")
+    db.add(entrenador)
+    db.flush()
+    clase = Clase(entrenador_id=entrenador.id, nombre="Yoga", dia_semana=1, hora=time(10, 0), aforo_maximo=10)
+    db.add(clase)
+    db.flush()
+    hoy = date.today()
+    for dias in (-1, 0, 1):
+        db.add(Inscripcion(socio_id=socio_id, clase_id=clase.id, fecha_clase=hoy + timedelta(days=dias)))
+    db.commit()
+
+    assert client.delete(f"/socios/{socio_id}").status_code == 204
+
+    consulta = select(Inscripcion.fecha_clase).where(Inscripcion.socio_id == socio_id)
+    fechas = db.scalars(consulta.order_by(Inscripcion.fecha_clase)).all()
+    assert fechas == [hoy - timedelta(days=1), hoy]
