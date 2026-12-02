@@ -117,3 +117,16 @@ def test_restriccion_real(client, monkeypatch):
     assert client.post("/socios", json=VALIDO).status_code == 409
     assert len(client.get("/socios").json()) == 1
     assert client.post("/socios", json=VALIDO | {"email": "nuevo@example.com"}).status_code == 201
+
+
+def test_baja_socio(client):
+    socio_id = client.post("/socios", json=VALIDO).json()["id"]
+    respuesta = client.delete(f"/socios/{socio_id}")
+    assert respuesta.status_code == 204
+    assert client.get(f"/socios/{socio_id}").json()["activo"] is False
+
+
+def test_baja_socio_no_encontrado(client):
+    respuesta = client.delete("/socios/999999")
+    assert respuesta.status_code == 404
+    assert respuesta.json() == {"detail": "Socio no encontrado"}

@@ -42,3 +42,21 @@ def test_error_integridad(restriccion):
     with pytest.raises(esperado):
         service.crear_socio(db, datos())
     db.rollback.assert_called_once()
+
+
+def test_dar_de_baja_socio():
+    db = Mock(spec=Session)
+    socio = Mock(activo=True)
+    db.get.return_value = socio
+    resultado = service.dar_de_baja_socio(db, 1)
+    assert resultado is socio
+    assert socio.activo is False
+    db.commit.assert_called_once()
+    db.refresh.assert_called_once_with(socio)
+
+
+def test_dar_de_baja_socio_inexistente():
+    db = Mock(spec=Session)
+    db.get.return_value = None
+    assert service.dar_de_baja_socio(db, 999999) is None
+    db.commit.assert_not_called()

@@ -70,3 +70,23 @@ def consultar_socio(socio_id: int, db: Session = Depends(get_db)):
     if socio is None:
         raise HTTPException(status_code=404, detail="Socio no encontrado")
     return socio
+
+
+@router.delete(
+    "/{socio_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Dar de baja socio",
+    description="Marca un socio como inactivo sin borrar sus datos.",
+    responses={
+        404: {"model": ErrorResponse, "description": "No existe un socio con ese identificador."},
+        500: {"model": ErrorResponse, "description": "Error al dar de baja el socio."},
+    },
+)
+def dar_de_baja_socio(socio_id: int, db: Session = Depends(get_db)):
+    try:
+        socio = service.dar_de_baja_socio(db, socio_id)
+    except SQLAlchemyError as error:
+        raise HTTPException(status_code=500, detail="Error al dar de baja el socio") from error
+    if socio is None:
+        raise HTTPException(status_code=404, detail="Socio no encontrado")
+

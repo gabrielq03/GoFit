@@ -46,3 +46,18 @@ def listar_socios(db: Session) -> list[Socio]:
 
 def obtener_socio_por_id(db: Session, socio_id: int) -> Socio | None:
     return db.get(Socio, socio_id)
+
+def dar_de_baja_socio(db: Session, socio_id: int) -> Socio | None:
+    socio = obtener_socio_por_id(db, socio_id)
+    if socio is None:
+        return None
+
+    socio.activo = False
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    db.refresh(socio)
+    return socio
