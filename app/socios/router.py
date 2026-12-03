@@ -8,6 +8,7 @@ from app.socios.schemas import (
     ErrorResponse,
     SocioCreate,
     SocioResponse,
+    SocioUpdate,
     ValidationErrorResponse,
 )
 
@@ -71,6 +72,52 @@ def consultar_socio(socio_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Socio no encontrado")
     return socio
 
+@router.put(
+    "/{socio_id}",
+    response_model=SocioResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Actualizar socio",
+    description="Actualiza el nombre, los apellidos, el correo y el teléfono de un socio.",
+    responses={
+        404: {
+            "model": ErrorResponse,
+            "description": "No existe un socio con ese identificador.",
+        },
+        409: {
+            "model": ErrorResponse,
+            "description": "El correo electrónico pertenece a otro socio.",
+        },
+        422: {
+            "model": ValidationErrorResponse,
+            "description": "El identificador o los datos de edición no son válidos.",
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Error al actualizar el socio.",
+        },
+    },
+)
+def actualizar_socio(socio_id: int,datos: SocioUpdate,db: Session = Depends(get_db)) -> SocioResponse:
+    try:
+        socio = service.actualizar_socio(db, socio_id, datos)
+    except service.EmailDuplicadoError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+    except SQLAlchemyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error al actualizar el socio",
+        ) from error
+
+    if socio is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Socio no encontrado",
+        )
+
+    return socio
 
 @router.delete(
     "/{socio_id}",

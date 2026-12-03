@@ -23,7 +23,10 @@ class SocioResponse(BaseModel):
     fecha_alta: date
     activo: bool
 
-
+class SocioUpdate(SocioCreate):
+    # En el PUT exigimos el campo para evitar borrar el teléfono por omisión.
+    telefono: str | None = Field(max_length=20)
+    
 class ErrorResponse(BaseModel):
     detail: str
 
