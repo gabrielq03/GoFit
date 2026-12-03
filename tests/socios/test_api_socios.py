@@ -155,3 +155,4 @@ def test_baja_cancela_solo_reservas_futuras(client):
     consulta = select(Inscripcion.fecha_clase).where(Inscripcion.socio_id == socio_id)
     fechas = db.scalars(consulta.order_by(Inscripcion.fecha_clase)).all()
     assert fechas == [hoy - timedelta(days=1), hoy]
+

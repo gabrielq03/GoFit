@@ -58,6 +58,7 @@ def actualizar_socio(db: Session, socio_id: int, datos: SocioUpdate) -> SocioRes
             return None
 
         socio_del_email = obtener_socio_por_email(db, datos.email)
+        # Permite al socio conservar su correo y evita que use el de otro socio.
         if socio_del_email is not None and socio_del_email.id != socio_id:
             raise EmailDuplicadoError("Ya existe un socio con ese correo electrónico")
 
