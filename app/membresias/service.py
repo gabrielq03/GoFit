@@ -130,6 +130,8 @@ def editar_membresia(db: Session, membresia_id: int, datos: MembresiaUpdate,
                              excluir_id=membresia.id)
         membresia.fecha_inicio = datos.fecha_inicio
         membresia.fecha_fin = datos.fecha_fin
+        if "precio" in datos.model_fields_set:
+            membresia.precio = datos.precio
         db.flush()
         cancelar_reservas_sin_cobertura(db, membresia.socio_id, inicio_anterior, fin_anterior, ahora)
         db.flush()

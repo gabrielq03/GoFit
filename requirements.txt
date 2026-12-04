@@ -1,4 +1,7 @@
 fastapi
+# FastAPI llama get_logger con argumentos posicionales; OTel 1.46 los hace keyword-only.
+# 1.45.2 es la versión verificada en esta suite. Revisar al actualizar FastAPI.
+opentelemetry-api==1.45.2
 uvicorn
 sqlalchemy>=2.0,<2.1
 psycopg2-binary
