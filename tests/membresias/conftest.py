@@ -1,5 +1,5 @@
 import os
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -44,12 +44,14 @@ def client(db):
         yield db
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[service.fecha_actual] = lambda: date(2026, 12, 10)
+    app.dependency_overrides[service.momento_actual] = lambda: datetime(2026, 12, 10, 12)
     try:
         with TestClient(app) as client:
             yield client
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(service.fecha_actual, None)
+        app.dependency_overrides.pop(service.momento_actual, None)
 
 
 @pytest.fixture

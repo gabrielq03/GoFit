@@ -1,8 +1,11 @@
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.clases.models import Clase
+from app.inscripciones.models import Inscripcion
+from app.inscripciones import service as inscripciones_service
 from app.membresias.models import Membresia
 from app.membresias.schemas import MembresiaResponse, MembresiaUpdate
 from app.socios.models import Socio
@@ -22,7 +25,12 @@ class FechaCancelacionError(Exception):
 
 def fecha_actual() -> date:
     """Punto único del reloj; FastAPI permite sustituirlo en las pruebas."""
-    return date.today()
+    return momento_actual().date()
+
+
+def momento_actual() -> datetime:
+    """Hora local del gimnasio, igual que las fechas y horas del modelo de clases."""
+    return datetime.now()
 
 
 def fin_efectivo(membresia: Membresia) -> date | None:
@@ -90,15 +98,40 @@ def validar_solapamiento(db: Session, socio_id: int, inicio: date, fin: date,
             raise ConflictoMembresiaError("El periodo se solapa con otra membresía del socio")
 
 
-def editar_membresia(db: Session, membresia_id: int, datos: MembresiaUpdate) -> Membresia:
+def cancelar_reservas_sin_cobertura(db: Session, socio_id: int, inicio_anterior: date,
+                                  fin_anterior: date | None, ahora: datetime) -> None:
+    if fin_anterior is None:
+        return
+    membresias = list(db.scalars(select(Membresia).where(Membresia.socio_id == socio_id)))
+    reservas = db.execute(select(Inscripcion, Clase.hora).join(
+        Clase, Clase.id == Inscripcion.clase_id,
+    ).where(
+        Inscripcion.socio_id == socio_id,
+        Inscripcion.cancelada.is_(False),
+        Inscripcion.fecha_clase >= ahora.date(),
+    ).order_by(Inscripcion.id))
+    for reserva, hora in reservas:
+        if datetime.combine(reserva.fecha_clase, hora) <= ahora:
+            continue
+        tenia_cobertura = inicio_anterior <= reserva.fecha_clase <= fin_anterior
+        tiene_cobertura = any(cubre_fecha(m, reserva.fecha_clase) for m in membresias)
+        if tenia_cobertura and not tiene_cobertura:
+            inscripciones_service.cancelar_inscripcion(reserva)
+
+
+def editar_membresia(db: Session, membresia_id: int, datos: MembresiaUpdate,
+                     ahora: datetime) -> Membresia:
     try:
         membresia = bloquear_membresia(db, membresia_id)
+        inicio_anterior, fin_anterior = membresia.fecha_inicio, fin_efectivo(membresia)
         if membresia.cancelada:
             raise ConflictoMembresiaError("No se puede editar una membresía cancelada")
         validar_solapamiento(db, membresia.socio_id, datos.fecha_inicio, datos.fecha_fin,
                              excluir_id=membresia.id)
         membresia.fecha_inicio = datos.fecha_inicio
         membresia.fecha_fin = datos.fecha_fin
+        db.flush()
+        cancelar_reservas_sin_cobertura(db, membresia.socio_id, inicio_anterior, fin_anterior, ahora)
         db.flush()
         # Mantiene los valores para construir la respuesta sin otra consulta tras el commit.
         db.refresh(membresia)
@@ -110,9 +143,11 @@ def editar_membresia(db: Session, membresia_id: int, datos: MembresiaUpdate) -> 
         raise
 
 
-def cancelar_membresia(db: Session, membresia_id: int, fecha_cancelacion: date) -> Membresia:
+def cancelar_membresia(db: Session, membresia_id: int, fecha_cancelacion: date,
+                       ahora: datetime) -> Membresia:
     try:
         membresia = bloquear_membresia(db, membresia_id)
+        inicio_anterior, fin_anterior = membresia.fecha_inicio, fin_efectivo(membresia)
         if membresia.cancelada:
             if membresia.fecha_cancelacion != fecha_cancelacion:
                 raise ConflictoMembresiaError("La membresía ya tiene otra cancelación registrada")
@@ -121,6 +156,8 @@ def cancelar_membresia(db: Session, membresia_id: int, fecha_cancelacion: date) 
                 raise FechaCancelacionError("La cancelación debe estar dentro del periodo contratado")
             membresia.cancelada = True
             membresia.fecha_cancelacion = fecha_cancelacion
+        db.flush()
+        cancelar_reservas_sin_cobertura(db, membresia.socio_id, inicio_anterior, fin_anterior, ahora)
         db.flush()
         db.refresh(membresia)
         db.expunge(membresia)
