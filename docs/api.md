@@ -211,3 +211,33 @@ del equipo antes de usarla en Supabase. Desplegar el modelo después de la migra
 Las cancelaciones antiguas quedan con fecha nula y sin cobertura, porque no hay
 evidencia para reconstruir su fecha. No se modifican ni se borran esos registros.
 Los solapes sí consideran la cobertura hasta el fin efectivo de cancelaciones fechadas.
+
+## US-04: efecto sobre reservas y plazas
+
+PUT y POST de cancelación cancelan lógicamente las reservas futuras que estaban
+cubiertas por la membresía anterior y quedan sin cobertura de ninguna membresía
+del socio. Las reservas ya descubiertas no se corrigen como efecto secundario.
+Las ya canceladas, las de otros socios y las pasadas se conservan. Para hoy,
+se compara también `clases.hora`: una clase ya iniciada (o en este instante)
+es histórica. El reloj usa la hora local del servidor; configurar el despliegue
+en la zona del gimnasio (Europe/Madrid). Cada escritura usa un único instante.
+
+Membresía y reservas comparten sesión y transacción; cualquier fallo revierte
+todo. `inscripciones.service.cancelar_inscripcion` no hace commit ni DELETE.
+`plazas_disponibles` cuenta solo inscripciones no canceladas para clase y fecha;
+el aforo máximo no se incrementa. Son funciones Python disponibles para US-10/11,
+cuyos endpoints todavía no están implementados.
+
+**Migración propuesta:** tras la 03, ejecutar una vez
+`psql -1 -v ON_ERROR_STOP=1 -f sql/04_inscripciones_cancelacion.sql` en una conexión
+autorizada. Añade `cancelada=false` a todas las reservas existentes y un índice
+para contar plazas vigentes. Revisión manual obligatoria antes de Supabase.
+La restricción única existente se conserva: US-10 deberá decidir cómo reactivar
+una reserva cancelada del mismo socio/clase/fecha, en lugar de insertar un duplicado.
+
+**Dependencias pendientes:** US-10 deberá usar el bloqueo del socio antes de
+comprobar cobertura/crear reservas, y contar solo reservas vigentes. Sin ese
+protocolo común una futura inserción concurrente podría escapar a la reconciliación.
+US-11 deberá reutilizar la cancelación lógica. No se afirma integración con sus
+endpoints ausentes. La baja de socios de US-02 mantiene su comportamiento previo
+(DELETE de reservas futuras); unificarla requiere su propia revisión del equipo.

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.exc import SQLAlchemyError
@@ -43,9 +43,10 @@ def consultar_membresia(membresia_id: int = Path(gt=0), db: Session = Depends(ge
             responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
                        500: {"model": ErrorResponse}})
 def editar_membresia(datos: MembresiaUpdate, membresia_id: int = Path(gt=0),
-                     db: Session = Depends(get_db), hoy: date = Depends(service.fecha_actual)):
+                     db: Session = Depends(get_db), ahora: datetime = Depends(service.momento_actual)):
     try:
-        return service.respuesta_membresia(service.editar_membresia(db, membresia_id, datos), hoy)
+        membresia = service.editar_membresia(db, membresia_id, datos, ahora)
+        return service.respuesta_membresia(membresia, ahora.date())
     except service.NoEncontradoError as error:
         raise HTTPException(404, str(error)) from error
     except service.ConflictoMembresiaError as error:
@@ -60,10 +61,10 @@ def editar_membresia(datos: MembresiaUpdate, membresia_id: int = Path(gt=0),
              responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
                         500: {"model": ErrorResponse}})
 def cancelar_membresia(datos: MembresiaCancelar, membresia_id: int = Path(gt=0),
-                       db: Session = Depends(get_db), hoy: date = Depends(service.fecha_actual)):
+                       db: Session = Depends(get_db), ahora: datetime = Depends(service.momento_actual)):
     try:
-        membresia = service.cancelar_membresia(db, membresia_id, datos.fecha_cancelacion)
-        return service.respuesta_membresia(membresia, hoy)
+        membresia = service.cancelar_membresia(db, membresia_id, datos.fecha_cancelacion, ahora)
+        return service.respuesta_membresia(membresia, ahora.date())
     except service.NoEncontradoError as error:
         raise HTTPException(404, str(error)) from error
     except service.ConflictoMembresiaError as error:

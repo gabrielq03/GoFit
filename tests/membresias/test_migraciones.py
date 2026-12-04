@@ -23,3 +23,18 @@ def test_migracion_conserva_filas_antiguas(db):
         FROM gofit_migracion_test.membresias ORDER BY id
     """)).all()
     assert filas == [(True, None, 30, "2026-12-31"), (False, None, 30, "2027-01-31")]
+    db.execute(text("""
+        INSERT INTO gofit_migracion_test.entrenadores (nombre, apellidos, email)
+        VALUES ('Luis', 'Prueba', 'entrenador@example.com');
+        INSERT INTO gofit_migracion_test.clases
+            (entrenador_id, nombre, dia_semana, hora, aforo_maximo)
+        VALUES (1, 'Yoga', 1, '18:00', 10);
+        INSERT INTO gofit_migracion_test.inscripciones (socio_id, clase_id, fecha_clase)
+        VALUES (1, 1, '2026-12-21');
+    """))
+    sql = Path("sql/04_inscripciones_cancelacion.sql").read_text(encoding="utf-8")
+    db.execute(text(sql.replace("gofit", "gofit_migracion_test")))
+    assert db.execute(text("""
+        SELECT socio_id, clase_id, fecha_clase::text, cancelada
+        FROM gofit_migracion_test.inscripciones
+    """)).all() == [(1, 1, "2026-12-21", False)]
