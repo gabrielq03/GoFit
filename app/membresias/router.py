@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.membresias import service
-from app.membresias.schemas import MembresiaResponse
+from app.membresias.schemas import MembresiaResponse, MembresiaUpdate
 from app.socios.schemas import ErrorResponse
 
 router = APIRouter(prefix="/membresias", tags=["Membresías"])
@@ -36,3 +36,19 @@ def consultar_membresia(membresia_id: int = Path(gt=0), db: Session = Depends(ge
         raise HTTPException(404, str(error)) from error
     except SQLAlchemyError as error:
         raise HTTPException(500, "Error al consultar la membresía") from error
+
+
+@router.put("/{membresia_id}", response_model=MembresiaResponse, summary="Editar membresía",
+            description="Corrige ambas fechas sin cambiar el socio. Rechaza solapes inclusivos.",
+            responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
+                       500: {"model": ErrorResponse}})
+def editar_membresia(datos: MembresiaUpdate, membresia_id: int = Path(gt=0),
+                     db: Session = Depends(get_db), hoy: date = Depends(service.fecha_actual)):
+    try:
+        return service.respuesta_membresia(service.editar_membresia(db, membresia_id, datos), hoy)
+    except service.NoEncontradoError as error:
+        raise HTTPException(404, str(error)) from error
+    except service.ConflictoMembresiaError as error:
+        raise HTTPException(409, str(error)) from error
+    except SQLAlchemyError as error:
+        raise HTTPException(500, "Error al editar la membresía") from error
