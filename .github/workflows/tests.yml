@@ -52,7 +52,8 @@ jobs:
 
           with psycopg2.connect(os.environ["TEST_DATABASE_URL"]) as connection:
               with connection.cursor() as cursor:
-                  for script in ("sql/01_tablas.sql", "sql/02_relaciones.sql"):
+                  for script in ("sql/01_tablas.sql", "sql/02_relaciones.sql",
+                                 "sql/03_membresias_cancelacion.sql"):
                       cursor.execute(Path(script).read_text(encoding="utf-8"))
           PY
       - name: Run tests

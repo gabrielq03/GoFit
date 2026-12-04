@@ -16,12 +16,19 @@ class ConflictoMembresiaError(Exception):
     pass
 
 
+class FechaCancelacionError(Exception):
+    pass
+
+
 def fecha_actual() -> date:
     """Punto único del reloj; FastAPI permite sustituirlo en las pruebas."""
     return date.today()
 
 
 def fin_efectivo(membresia: Membresia) -> date | None:
+    if membresia.fecha_cancelacion is not None:
+        return min(membresia.fecha_fin, membresia.fecha_cancelacion)
+    # Las cancelaciones antiguas no tienen fecha conocida: no inventamos cobertura.
     return None if membresia.cancelada else membresia.fecha_fin
 
 
@@ -31,7 +38,9 @@ def cubre_fecha(membresia: Membresia, fecha: date) -> bool:
 
 
 def estado_membresia(membresia: Membresia, hoy: date) -> str:
-    if membresia.cancelada:
+    if membresia.cancelada and (
+        membresia.fecha_cancelacion is None or hoy > membresia.fecha_cancelacion
+    ):
         return "cancelada"
     if hoy < membresia.fecha_inicio:
         return "futura"
@@ -43,6 +52,7 @@ def respuesta_membresia(membresia: Membresia, hoy: date) -> MembresiaResponse:
         id=membresia.id, socio_id=membresia.socio_id,
         fecha_inicio=membresia.fecha_inicio, fecha_fin=membresia.fecha_fin,
         precio=membresia.precio, cancelada=membresia.cancelada,
+        fecha_cancelacion=membresia.fecha_cancelacion,
         estado=estado_membresia(membresia, hoy), vigente=cubre_fecha(membresia, hoy),
     )
 
@@ -91,6 +101,27 @@ def editar_membresia(db: Session, membresia_id: int, datos: MembresiaUpdate) -> 
         membresia.fecha_fin = datos.fecha_fin
         db.flush()
         # Mantiene los valores para construir la respuesta sin otra consulta tras el commit.
+        db.refresh(membresia)
+        db.expunge(membresia)
+        db.commit()
+        return membresia
+    except Exception:
+        db.rollback()
+        raise
+
+
+def cancelar_membresia(db: Session, membresia_id: int, fecha_cancelacion: date) -> Membresia:
+    try:
+        membresia = bloquear_membresia(db, membresia_id)
+        if membresia.cancelada:
+            if membresia.fecha_cancelacion != fecha_cancelacion:
+                raise ConflictoMembresiaError("La membresía ya tiene otra cancelación registrada")
+        else:
+            if not membresia.fecha_inicio <= fecha_cancelacion <= membresia.fecha_fin:
+                raise FechaCancelacionError("La cancelación debe estar dentro del periodo contratado")
+            membresia.cancelada = True
+            membresia.fecha_cancelacion = fecha_cancelacion
+        db.flush()
         db.refresh(membresia)
         db.expunge(membresia)
         db.commit()

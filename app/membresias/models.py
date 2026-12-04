@@ -16,3 +16,4 @@ class Membresia(Base):
     fecha_fin: Mapped[date]
     precio: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     cancelada: Mapped[bool] = mapped_column(server_default=false())
+    fecha_cancelacion: Mapped[date | None]

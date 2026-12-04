@@ -14,6 +14,7 @@ class MembresiaResponse(BaseModel):
     fecha_fin: date
     precio: Decimal
     cancelada: bool
+    fecha_cancelacion: date | None
     estado: Literal["vigente", "futura", "vencida", "cancelada"]
     vigente: bool
 
@@ -29,3 +30,9 @@ class MembresiaUpdate(BaseModel):
         if self.fecha_fin < self.fecha_inicio:
             raise ValueError("La fecha final no puede ser anterior a la inicial")
         return self
+
+
+class MembresiaCancelar(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fecha_cancelacion: date

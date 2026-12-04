@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.membresias import service
-from app.membresias.schemas import MembresiaResponse, MembresiaUpdate
+from app.membresias.schemas import MembresiaCancelar, MembresiaResponse, MembresiaUpdate
 from app.socios.schemas import ErrorResponse
 
 router = APIRouter(prefix="/membresias", tags=["Membresías"])
@@ -52,3 +52,23 @@ def editar_membresia(datos: MembresiaUpdate, membresia_id: int = Path(gt=0),
         raise HTTPException(409, str(error)) from error
     except SQLAlchemyError as error:
         raise HTTPException(500, "Error al editar la membresía") from error
+
+
+@router.post("/{membresia_id}/cancelar", response_model=MembresiaResponse,
+             summary="Cancelar membresía",
+             description="Registra el último día de cobertura sin borrar ni cambiar las fechas originales.",
+             responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
+                        500: {"model": ErrorResponse}})
+def cancelar_membresia(datos: MembresiaCancelar, membresia_id: int = Path(gt=0),
+                       db: Session = Depends(get_db), hoy: date = Depends(service.fecha_actual)):
+    try:
+        membresia = service.cancelar_membresia(db, membresia_id, datos.fecha_cancelacion)
+        return service.respuesta_membresia(membresia, hoy)
+    except service.NoEncontradoError as error:
+        raise HTTPException(404, str(error)) from error
+    except service.ConflictoMembresiaError as error:
+        raise HTTPException(409, str(error)) from error
+    except service.FechaCancelacionError as error:
+        raise HTTPException(422, str(error)) from error
+    except SQLAlchemyError as error:
+        raise HTTPException(500, "Error al cancelar la membresía") from error
