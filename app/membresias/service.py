@@ -4,11 +4,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.membresias.models import Membresia
-from app.membresias.schemas import MembresiaResponse
+from app.membresias.schemas import MembresiaResponse, MembresiaUpdate
 from app.socios.models import Socio
 
 
 class NoEncontradoError(Exception):
+    pass
+
+
+class ConflictoMembresiaError(Exception):
     pass
 
 
@@ -56,3 +60,41 @@ def listar_membresias(db: Session, socio_id: int) -> list[Membresia]:
     return list(db.scalars(select(Membresia).where(
         Membresia.socio_id == socio_id,
     ).order_by(Membresia.fecha_inicio, Membresia.id)))
+
+
+def bloquear_membresia(db: Session, membresia_id: int) -> Membresia:
+    membresia = obtener_membresia(db, membresia_id)
+    # Serializa cambios del mismo socio, incluso sobre membresías diferentes.
+    db.execute(select(Socio.id).where(Socio.id == membresia.socio_id).with_for_update())
+    db.refresh(membresia)
+    return membresia
+
+
+def validar_solapamiento(db: Session, socio_id: int, inicio: date, fin: date,
+                        excluir_id: int | None = None) -> None:
+    otras = db.scalars(select(Membresia).where(Membresia.socio_id == socio_id))
+    for otra in otras:
+        fin_otra = fin_efectivo(otra)
+        if (otra.id != excluir_id and fin_otra is not None
+                and inicio <= fin_otra and fin >= otra.fecha_inicio):
+            raise ConflictoMembresiaError("El periodo se solapa con otra membresía del socio")
+
+
+def editar_membresia(db: Session, membresia_id: int, datos: MembresiaUpdate) -> Membresia:
+    try:
+        membresia = bloquear_membresia(db, membresia_id)
+        if membresia.cancelada:
+            raise ConflictoMembresiaError("No se puede editar una membresía cancelada")
+        validar_solapamiento(db, membresia.socio_id, datos.fecha_inicio, datos.fecha_fin,
+                             excluir_id=membresia.id)
+        membresia.fecha_inicio = datos.fecha_inicio
+        membresia.fecha_fin = datos.fecha_fin
+        db.flush()
+        # Mantiene los valores para construir la respuesta sin otra consulta tras el commit.
+        db.refresh(membresia)
+        db.expunge(membresia)
+        db.commit()
+        return membresia
+    except Exception:
+        db.rollback()
+        raise
