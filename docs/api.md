@@ -144,7 +144,7 @@ Ambos identificadores son enteros positivos. No reciben cuerpo.
 Respuesta individual `200` (la lista contiene objetos iguales; ejemplo a 10/12/2026):
 
 ```json
-{"id":1,"socio_id":1,"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-31","precio":"30.00","cancelada":false,"estado":"vigente","vigente":true}
+{"id":1,"socio_id":1,"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-31","precio":"30.00","cancelada":false,"fecha_cancelacion":null,"estado":"vigente","vigente":true}
 ```
 
 Inicio y fin son inclusivos. El estado se calcula, no se guarda: `futura`,
@@ -176,3 +176,38 @@ La propia membresía se excluye del solape. Con días inclusivos, acabar el 15
 y comenzar el 16 es válido; comenzar el 15 produce conflicto. El bloqueo del
 socio serializa las ediciones de US-04; US-05 deberá reutilizar el mismo bloqueo
 y `validar_solapamiento` al crear membresías (su endpoint sigue pendiente).
+
+## US-04: cancelar membresía
+
+`POST /membresias/1/cancelar`, con ID positivo y cuerpo:
+
+```json
+{"fecha_cancelacion":"2026-12-15"}
+```
+
+Respuesta `200` al cancelar el día 10:
+
+```json
+{"id":1,"socio_id":1,"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-31","precio":"30.00","cancelada":true,"fecha_cancelacion":"2026-12-15","estado":"vigente","vigente":true}
+```
+
+La marca `cancelada` indica que se ha registrado una cancelación. El estado y
+`vigente` consideran su fecha efectiva: conserva cobertura durante todo el día
+15; desde el 16 el estado será `cancelada`. Las fechas contratadas se conservan.
+Se puede programar antes de empezar, pero la fecha efectiva debe estar entre
+inicio y fin. Se admiten correcciones retroactivas dentro de ese periodo;
+las reservas pasadas nunca se alteran. Repetir la misma fecha devuelve `200`;
+una fecha diferente devuelve `409`. No se editan membresías con cancelación registrada.
+
+Errores: `404` inexistente; `422` fecha/formato inválido o fuera del periodo
+(`{"detail":"La cancelación debe estar dentro del periodo contratado"}`);
+`409` cancelación incompatible; `500` con `{"detail":"Error al cancelar la membresía"}`.
+
+**Migración propuesta:** `sql/03_membresias_cancelacion.sql` añade una fecha
+nullable y una restricción de coherencia. Ejecutar una vez con `psql -1 -v
+ON_ERROR_STOP=1 -f sql/03_membresias_cancelacion.sql`, usando una conexión
+autorizada. Se aplica en PostgreSQL aislado/CI; requiere revisión y autorización
+del equipo antes de usarla en Supabase. Desplegar el modelo después de la migración.
+Las cancelaciones antiguas quedan con fecha nula y sin cobertura, porque no hay
+evidencia para reconstruir su fecha. No se modifican ni se borran esos registros.
+Los solapes sí consideran la cobertura hasta el fin efectivo de cancelaciones fechadas.
