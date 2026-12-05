@@ -155,3 +155,24 @@ Errores: `404` con `{"detail":"Socio no encontrado"}` o
 `{"detail":"Membresía no encontrada"}`; `422` con `detail` como lista si
 el identificador/filtro es inválido; `500` con mensaje genérico de consulta.
 Swagger está disponible en `/docs` y el contrato en `/openapi.json`.
+
+## US-04: editar membresía
+
+`PUT /membresias/1`, con ID entero positivo y cuerpo:
+
+```json
+{"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-15"}
+```
+
+Exige las dos fechas y rechaza campos adicionales. Mantiene el socio y el precio.
+Devuelve `200` con el mismo formato de consulta y las nuevas fechas.
+Rechaza el fin anterior al inicio (`422`), una membresía inexistente (`404`),
+solapes con otra membresía del socio o edición de una cancelada (`409`).
+Ejemplo de conflicto: `{"detail":"El periodo se solapa con otra membresía del socio"}`.
+Un error de base de datos devuelve `500` con `{"detail":"Error al editar la membresía"}`.
+Los errores no guardan cambios parciales.
+
+La propia membresía se excluye del solape. Con días inclusivos, acabar el 15
+y comenzar el 16 es válido; comenzar el 15 produce conflicto. El bloqueo del
+socio serializa las ediciones de US-04; US-05 deberá reutilizar el mismo bloqueo
+y `validar_solapamiento` al crear membresías (su endpoint sigue pendiente).
