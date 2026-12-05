@@ -133,3 +133,25 @@ Errores:
 
 Además, cancela sus reservas con fecha posterior a hoy y libera esas plazas.
 Las reservas de hoy y las anteriores se conservan.
+
+## US-04: consultar membresías
+
+`GET /membresias?socio_id=1` devuelve el historial del socio, ordenado por
+inicio e ID; devuelve `[]` si existe sin membresías. El filtro es obligatorio.
+`GET /membresias/1` devuelve una membresía individual, también vencida o cancelada.
+Ambos identificadores son enteros positivos. No reciben cuerpo.
+
+Respuesta individual `200` (la lista contiene objetos iguales; ejemplo a 10/12/2026):
+
+```json
+{"id":1,"socio_id":1,"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-31","precio":"30.00","cancelada":false,"estado":"vigente","vigente":true}
+```
+
+Inicio y fin son inclusivos. El estado se calcula, no se guarda: `futura`,
+`vigente`, `vencida` o `cancelada`. El reloj del servicio se puede sustituir
+en pruebas. El precio existente se devuelve como cadena decimal exacta.
+
+Errores: `404` con `{"detail":"Socio no encontrado"}` o
+`{"detail":"Membresía no encontrada"}`; `422` con `detail` como lista si
+el identificador/filtro es inválido; `500` con mensaje genérico de consulta.
+Swagger está disponible en `/docs` y el contrato en `/openapi.json`.
