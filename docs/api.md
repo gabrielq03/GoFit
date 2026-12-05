@@ -164,12 +164,19 @@ Swagger está disponible en `/docs` y el contrato en `/openapi.json`.
 {"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-15"}
 ```
 
-Exige las dos fechas y rechaza campos adicionales. Mantiene el socio y el precio.
+Exige las dos fechas y rechaza campos adicionales. Mantiene el socio; si se omite
+`precio`, conserva el precio anterior. Se permite enviarlo como decimal exacto:
+`{"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-15","precio":"25.50"}`.
+La respuesta contiene `"precio":"25.50"`. Admite cero y como máximo 99999999.99,
+con hasta dos decimales (`NUMERIC(10,2)`). Rechaza negativos, null, NaN, infinito
+y precisión excesiva con `422`; no redondea silenciosamente ni usa float para operar.
 Devuelve `200` con el mismo formato de consulta y las nuevas fechas.
 Rechaza el fin anterior al inicio (`422`), una membresía inexistente (`404`),
 solapes con otra membresía del socio o edición de una cancelada (`409`).
 Ejemplo de conflicto: `{"detail":"El periodo se solapa con otra membresía del socio"}`.
 Un error de base de datos devuelve `500` con `{"detail":"Error al editar la membresía"}`.
+Los errores inesperados también devuelven un `detail` genérico en los cuatro
+endpoints; nunca se incluye el mensaje interno de SQL ni datos de conexión.
 Los errores no guardan cambios parciales.
 
 La propia membresía se excluye del solape. Con días inclusivos, acabar el 15

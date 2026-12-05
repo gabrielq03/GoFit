@@ -1,7 +1,6 @@
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -21,7 +20,7 @@ def listar_membresias(socio_id: int = Query(gt=0), db: Session = Depends(get_db)
         return [service.respuesta_membresia(m, hoy) for m in service.listar_membresias(db, socio_id)]
     except service.NoEncontradoError as error:
         raise HTTPException(404, str(error)) from error
-    except SQLAlchemyError as error:
+    except Exception as error:
         raise HTTPException(500, "Error al consultar las membresías") from error
 
 
@@ -34,12 +33,12 @@ def consultar_membresia(membresia_id: int = Path(gt=0), db: Session = Depends(ge
         return service.respuesta_membresia(service.obtener_membresia(db, membresia_id), hoy)
     except service.NoEncontradoError as error:
         raise HTTPException(404, str(error)) from error
-    except SQLAlchemyError as error:
+    except Exception as error:
         raise HTTPException(500, "Error al consultar la membresía") from error
 
 
 @router.put("/{membresia_id}", response_model=MembresiaResponse, summary="Editar membresía",
-            description="Corrige ambas fechas sin cambiar el socio. Rechaza solapes inclusivos.",
+            description="Corrige ambas fechas y opcionalmente el precio, sin cambiar el socio. Rechaza solapes inclusivos.",
             responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
                        500: {"model": ErrorResponse}})
 def editar_membresia(datos: MembresiaUpdate, membresia_id: int = Path(gt=0),
@@ -51,7 +50,7 @@ def editar_membresia(datos: MembresiaUpdate, membresia_id: int = Path(gt=0),
         raise HTTPException(404, str(error)) from error
     except service.ConflictoMembresiaError as error:
         raise HTTPException(409, str(error)) from error
-    except SQLAlchemyError as error:
+    except Exception as error:
         raise HTTPException(500, "Error al editar la membresía") from error
 
 
@@ -71,5 +70,5 @@ def cancelar_membresia(datos: MembresiaCancelar, membresia_id: int = Path(gt=0),
         raise HTTPException(409, str(error)) from error
     except service.FechaCancelacionError as error:
         raise HTTPException(422, str(error)) from error
-    except SQLAlchemyError as error:
+    except Exception as error:
         raise HTTPException(500, "Error al cancelar la membresía") from error

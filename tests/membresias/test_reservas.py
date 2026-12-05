@@ -116,11 +116,12 @@ def test_rollback_real_tras_cancelar_una_reserva(client, db, membresia, reservas
         db.flush()  # La escritura ya llegó a PostgreSQL: el rollback debe deshacerla.
         raise RuntimeError("fallo simulado después de escribir")
     monkeypatch.setattr(inscripciones_service, "cancelar_inscripcion", fallo)
-    with pytest.raises(RuntimeError):
-        if operacion == "editar":
-            client.put(url, json={"fecha_inicio": "2026-12-01", "fecha_fin": "2026-12-15"})
-        else:
-            client.post(url + "/cancelar", json={"fecha_cancelacion": "2026-12-15"})
+    if operacion == "editar":
+        respuesta = client.put(url, json={"fecha_inicio": "2026-12-01", "fecha_fin": "2026-12-15"})
+    else:
+        respuesta = client.post(url + "/cancelar", json={"fecha_cancelacion": "2026-12-15"})
+    assert respuesta.status_code == 500
+    assert "fallo simulado" not in respuesta.text
     db.expire_all()
     assert client.get(url).json() == antes
     assert all(not r.cancelada for r in reservas)
