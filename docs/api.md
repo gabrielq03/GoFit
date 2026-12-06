@@ -113,6 +113,59 @@ Errores:
 | 422 | El identificador no es un entero válido | `{"detail":[{"loc":["path","socio_id"],"msg":"Input should be a valid integer","type":"int_parsing"}]}` |
 | 500 | Error interno al consultar el socio | Error interno del servidor |
 
+## Editar un socio
+
+`PUT /socios/{socio_id}`
+
+Actualiza la ficha del socio identificado por `socio_id`. La petición debe
+incluir únicamente `nombre`, `apellidos`, `email` y `telefono`. Se aplican las
+mismas restricciones de formato y longitud que en el registro.
+
+El socio puede conservar su correo actual. Para quitar el teléfono, envía
+`null` en el campo `telefono`.
+
+**Petición de ejemplo**
+
+```http
+PUT /socios/1
+Content-Type: application/json
+```
+
+```json
+{
+  "nombre": "Ana",
+  "apellidos": "García",
+  "email": "ana@example.com",
+  "telefono": "600987654"
+}
+```
+
+La respuesta `200 OK` devuelve la ficha completa después de guardar.
+
+```json
+{
+  "id": 1,
+  "nombre": "Ana",
+  "apellidos": "García",
+  "email": "ana@example.com",
+  "telefono": "600987654",
+  "fecha_alta": "2026-12-01",
+  "activo": true
+}
+```
+
+Puedes consultar `GET /socios/1` para confirmar que el teléfono guardado
+es `600987654`.
+
+**Errores**
+
+| Código | Motivo | Ejemplo |
+|---|---|---|
+| 404 | No existe un socio con ese identificador | `{"detail":"Socio no encontrado"}` |
+| 409 | El correo pertenece a otro socio | `{"detail":"Ya existe un socio con ese correo electrónico"}` |
+| 422 | El identificador o los datos de edición son inválidos | `{"detail":[{"type":"missing","loc":["body","telefono"],"msg":"Field required","input":{"nombre":"Ana","apellidos":"García","email":"ana@example.com"}}]}` |
+| 500 | Error de base de datos al actualizar | `{"detail":"Error al actualizar el socio"}` |
+
 ## Dar de baja un socio
 
 `DELETE /socios/{socio_id}`
