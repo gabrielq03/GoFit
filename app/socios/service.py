@@ -14,9 +14,6 @@ class EmailDuplicadoError(Exception):
 
 def revertir_guardado_socio(db: Session, error: SQLAlchemyError) -> None:
 
-    # Revierte un guardado fallido y convierte el conflicto de correo
-    # en EmailDuplicadoError. Se usa tanto en el alta como en la edición.
-
     db.rollback()
     if isinstance(error, IntegrityError):
         original = error.orig
@@ -58,7 +55,7 @@ def actualizar_socio(db: Session, socio_id: int, datos: SocioUpdate) -> SocioRes
             return None
 
         socio_del_email = obtener_socio_por_email(db, datos.email)
-        # Permite al socio conservar su correo y evita que use el de otro socio.
+        
         if socio_del_email is not None and socio_del_email.id != socio_id:
             raise EmailDuplicadoError("Ya existe un socio con ese correo electrónico")
 
@@ -67,7 +64,6 @@ def actualizar_socio(db: Session, socio_id: int, datos: SocioUpdate) -> SocioRes
         socio.email = datos.email
         socio.telefono = datos.telefono
 
-        # Preparamos la ficha con los datos cargados antes de confirmar.
         respuesta = SocioResponse.model_validate(socio)
         db.commit()
     except SQLAlchemyError as error:

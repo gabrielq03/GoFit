@@ -70,6 +70,24 @@ def test_alta_y_consulta(client, database_today):
     assert client.get(f"/socios/{socio['id']}").json() == socio
     assert socio in client.get("/socios").json()
 
+def test_editar_socio_y_consultar(client):
+    datos_alta = VALIDO | {"telefono": "600123456"}
+    alta = client.post("/socios", json=datos_alta)
+    assert alta.status_code == 201
+
+    socio_id = alta.json()["id"]
+    ruta_socio = f"/socios/{socio_id}"
+
+    nuevo_correo = "ana.editada@example.com"
+    datos_edicion = datos_alta | {"email": nuevo_correo}
+    edicion = client.put(ruta_socio, json=datos_edicion)
+    assert edicion.status_code == 200
+
+    consulta = client.get(ruta_socio)
+    assert consulta.status_code == 200
+    ficha = consulta.json()
+    assert ficha["id"] == socio_id
+    assert ficha["email"] == nuevo_correo
 
 def test_sin_telefono(client):
     respuesta = client.post("/socios", json=VALIDO)
