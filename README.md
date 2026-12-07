@@ -437,12 +437,14 @@ Primero las **esenciales** (US-01, 02, 04, 05, 07, 08, 10, 11) y después las **
 - `GET /membresias?estado=vencida` lista las vencidas.
 - `GET /membresias?vence_en_dias=7` lista las que vencen en los próximos 7 días.
 
-### Clases y entrenadores
+### Entrenadores
 
 **US-07: Gestionar entrenadores**
 - Se puede crear, listar, consultar, editar y dar de baja entrenadores.
 - Si el email ya existe, devuelve 409.
 - Si el entrenador no existe, devuelve 404.
+
+### Clases
 
 **US-08: Crear clases**
 - `POST /clases` con nombre, entrenador, día de la semana, hora y aforo devuelve 201.
