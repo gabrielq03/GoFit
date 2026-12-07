@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
-from app.clases.models import Clase, Entrenador
+from app.clases.models import Clase
+from app.entrenadores.models import Entrenador
 from app.core.database import get_db
 from app.inscripciones.models import Inscripcion
 from app.main import app
