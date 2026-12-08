@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -42,3 +42,25 @@ def listar_entrenadores(
     db: Session = Depends(get_db),
 ):
     return service.listar_entrenadores(db, activo=activo)
+
+@router.get(
+    "/{id}",
+    response_model=EntrenadorResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Consultar un entrenador",
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "Entrenador no encontrado."},
+    },
+)
+def consultar_entrenador(
+    id: int = Path(gt=0, description="ID del entrenador. Debe ser un entero positivo."),
+    db: Session = Depends(get_db),
+):
+    entrenador = service.obtener_entrenador(db, id)
+    if entrenador is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Entrenador no encontrado",
+        )
+
+    return entrenador

@@ -199,3 +199,31 @@ def test_filtro_sin_coincidencias(client, db, datos_entrenador):
 
     assert respuesta.status_code == 200
     assert respuesta.json() == []
+
+@pytest.mark.parametrize("activo", [True, False], ids=["activo", "inactivo"])
+def test_consultar_entrenador_por_id(client, fichas_listado_entrenadores, activo):
+    ficha = next(
+        ficha for ficha in fichas_listado_entrenadores if ficha["activo"] is activo
+    )
+
+    respuesta = client.get(f"/entrenadores/{ficha['id']}")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == ficha
+
+
+def test_consultar_entrenador_inexistente(client, fichas_listado_entrenadores):
+    id_inexistente = fichas_listado_entrenadores[-1]["id"] + 1
+
+    respuesta = client.get(f"/entrenadores/{id_inexistente}")
+
+    assert respuesta.status_code == 404
+    assert respuesta.json() == {"detail": "Entrenador no encontrado"}
+
+
+@pytest.mark.parametrize("entrenador_id", ["abc", "0", "-1", "1.5"])
+def test_consultar_entrenador_rechaza_id_invalido(client, entrenador_id):
+    respuesta = client.get(f"/entrenadores/{entrenador_id}")
+
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"][0]["loc"] == ["path", "id"]
