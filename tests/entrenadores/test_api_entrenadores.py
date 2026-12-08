@@ -126,3 +126,76 @@ def test_altas_concurrentes_guardan_una_sola_ficha(
         # Las solicitudes confirman en sesiones distintas. Limpiamos la ficha creada.
         with postgres_engine.begin() as connection:
             connection.execute(delete(Entrenador).where(Entrenador.email == correo))
+
+@pytest.fixture
+def fichas_listado_entrenadores(db, datos_entrenador):
+    datos = [
+        ("Zoe", True, "Pilates"),
+        ("Ana", False, None),
+        ("Mario", True, None),
+    ]
+    entrenadores = [
+        Entrenador(
+            nombre=nombre,
+            apellidos=datos_entrenador["apellidos"],
+            email=f"{indice}-{datos_entrenador['email']}",
+            especialidad=especialidad,
+            activo=activo,
+        )
+        for indice, (nombre, activo, especialidad) in enumerate(datos)
+    ]
+    db.add_all(entrenadores)
+    db.flush()
+
+    return [
+        {
+            "id": entrenador.id,
+            "nombre": entrenador.nombre,
+            "apellidos": entrenador.apellidos,
+            "email": entrenador.email,
+            "especialidad": entrenador.especialidad,
+            "activo": entrenador.activo,
+        }
+        for entrenador in sorted(entrenadores, key=lambda entrenador: entrenador.id)
+    ]
+
+
+def test_listado_completo_ordenado_por_id(client, fichas_listado_entrenadores):
+    respuesta = client.get("/entrenadores")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == fichas_listado_entrenadores
+
+
+@pytest.mark.parametrize("activo", [True, False], ids=["activos", "inactivos"])
+def test_listado_filtra_por_estado(client, fichas_listado_entrenadores, activo):
+    respuesta = client.get("/entrenadores", params={"activo": str(activo).lower()})
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == [
+        ficha for ficha in fichas_listado_entrenadores if ficha["activo"] is activo
+    ]
+
+
+def test_listado_rechaza_filtro_invalido(client):
+    respuesta = client.get("/entrenadores", params={"activo": "invalido"})
+
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"][0]["loc"] == ["query", "activo"]
+
+
+def test_listado_sin_entrenadores(client):
+    respuesta = client.get("/entrenadores")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == []
+
+
+def test_filtro_sin_coincidencias(client, db, datos_entrenador):
+    db.add(Entrenador(**(datos_entrenador | {"activo": True})))
+    db.flush()
+
+    respuesta = client.get("/entrenadores", params={"activo": "false"})
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == []
