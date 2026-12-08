@@ -208,3 +208,39 @@ Errores: `404` con `{"detail":"Socio no encontrado"}` o
 `{"detail":"Membresía no encontrada"}`; `422` con `detail` como lista si
 el identificador/filtro es inválido; `500` con mensaje genérico de consulta.
 Swagger está disponible en `/docs` y el contrato en `/openapi.json`.
+
+## US-07.1 · Registrar un entrenador
+
+`POST /entrenadores`
+
+Crea una ficha activa. `nombre`, `apellidos` y `email` son obligatorios.
+`especialidad` es opcional y queda como `null` cuando se omite.
+El sistema asigna el `id` y establece `activo` en `true`.
+
+### Petición sin especialidad
+
+```json
+{
+  "nombre": "Lucía",
+  "apellidos": "Ramos",
+  "email": "lucia@example.com"
+}
+```
+
+### Respuesta `201 Created`
+
+```json
+{
+  "id": 1,
+  "nombre": "Lucía",
+  "apellidos": "Ramos",
+  "email": "lucia@example.com",
+  "especialidad": null,
+  "activo": true
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `409 Conflict` | El correo ya pertenece a un entrenador activo o inactivo. |
+| `422 Unprocessable Entity` | Falta un campo obligatorio, hay un valor inválido o el cuerpo incluye un campo adicional. |
