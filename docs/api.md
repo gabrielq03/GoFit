@@ -282,3 +282,27 @@ ascendente. `activo` es un parámetro de consulta booleano opcional.
 
 Si la tabla está vacía o el filtro no encuentra coincidencias, la API devuelve
 `200 OK` con `[]`. La ruta y el filtro aparecen en Swagger (`/docs`).
+
+## US-07.3 · Consultar un entrenador
+
+`GET /entrenadores/{id}` devuelve la ficha completa de un entrenador activo
+o dado de baja. El parámetro `id` de la URL debe ser un entero positivo.
+La ruta y sus respuestas están documentadas en Swagger (`/docs`).
+
+### Ejemplo de respuesta `200 OK` para `GET /entrenadores/2`
+
+```json
+{
+  "id": 2,
+  "nombre": "Mario",
+  "apellidos": "López",
+  "email": "mario@example.com",
+  "especialidad": null,
+  "activo": false
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
+| `422 Unprocessable Entity` | El ID no es un entero positivo. |

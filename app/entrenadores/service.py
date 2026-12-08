@@ -36,3 +36,6 @@ def listar_entrenadores(db: Session, activo: bool | None = None) -> list[Entrena
         consulta = consulta.where(Entrenador.activo == activo)
 
     return list(db.scalars(consulta))
+
+def obtener_entrenador(db: Session, entrenador_id: int) -> Entrenador | None:
+    return db.get(Entrenador, entrenador_id)
