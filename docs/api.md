@@ -244,3 +244,41 @@ El sistema asigna el `id` y establece `activo` en `true`.
 | --- | --- |
 | `409 Conflict` | El correo ya pertenece a un entrenador activo o inactivo. |
 | `422 Unprocessable Entity` | Falta un campo obligatorio, hay un valor inválido o el cuerpo incluye un campo adicional. |
+
+## US-07.2 · Listar entrenadores
+
+`GET /entrenadores` devuelve `200 OK` con las fichas ordenadas por `id`
+ascendente. `activo` es un parámetro de consulta booleano opcional.
+
+| Petición | Resultado |
+| --- | --- |
+| `GET /entrenadores` | Entrenadores activos e inactivos. |
+| `GET /entrenadores?activo=true` | Entrenadores activos. |
+| `GET /entrenadores?activo=false` | Entrenadores inactivos. |
+| `GET /entrenadores?activo=invalido` | `422` por un valor inválido del filtro. |
+
+### Ejemplo de respuesta `200 OK`
+
+```json
+[
+  {
+    "id": 1,
+    "nombre": "Lucía",
+    "apellidos": "Ramos",
+    "email": "lucia@example.com",
+    "especialidad": "Pilates",
+    "activo": true
+  },
+  {
+    "id": 2,
+    "nombre": "Mario",
+    "apellidos": "López",
+    "email": "mario@example.com",
+    "especialidad": null,
+    "activo": false
+  }
+]
+```
+
+Si la tabla está vacía o el filtro no encuentra coincidencias, la API devuelve
+`200 OK` con `[]`. La ruta y el filtro aparecen en Swagger (`/docs`).

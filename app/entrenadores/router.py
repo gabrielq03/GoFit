@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -26,3 +26,19 @@ def registrar_entrenador(datos: EntrenadorCreate, db: Session = Depends(get_db))
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
         ) from error
+
+@router.get(
+    "",
+    response_model=list[EntrenadorResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Listar entrenadores",
+)
+def listar_entrenadores(
+    activo: bool | None = Query(
+        default=None,
+        description="Con true devuelve activos. Con false devuelve inactivos. "
+        "Si se omite, devuelve ambos estados.",
+    ),
+    db: Session = Depends(get_db),
+):
+    return service.listar_entrenadores(db, activo=activo)

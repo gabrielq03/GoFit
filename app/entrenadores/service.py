@@ -1,4 +1,5 @@
 from sqlalchemy.exc import SQLAlchemyError,IntegrityError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.entrenadores.models import Entrenador
@@ -28,3 +29,10 @@ def crear_entrenador(db: Session, datos: EntrenadorCreate) -> Entrenador:
 
     db.refresh(entrenador)
     return entrenador
+
+def listar_entrenadores(db: Session, activo: bool | None = None) -> list[Entrenador]:
+    consulta = select(Entrenador).order_by(Entrenador.id)
+    if activo is not None:
+        consulta = consulta.where(Entrenador.activo == activo)
+
+    return list(db.scalars(consulta))
