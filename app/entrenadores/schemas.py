@@ -11,7 +11,9 @@ class EntrenadorCreate(BaseModel):
     email: EmailStr = Field(max_length=150)
     especialidad: str | None = Field(default=None, max_length=100)
 
-
+class EntrenadorUpdate(EntrenadorCreate):
+    """Datos editables de la ficha. Omitir especialidad la deja vacía."""
+    
 class EntrenadorResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -20,3 +22,4 @@ class EntrenadorResponse(BaseModel):
     email: str
     especialidad: str | None
     activo: bool
+

@@ -227,3 +227,121 @@ def test_consultar_entrenador_rechaza_id_invalido(client, entrenador_id):
 
     assert respuesta.status_code == 422
     assert respuesta.json()["detail"][0]["loc"] == ["path", "id"]
+
+@pytest.mark.parametrize("activo", [True, False], ids=["activo", "inactivo"])
+def test_editar_entrenador_y_consultar(client, fichas_listado_entrenadores, activo):
+    ficha = next(
+        ficha for ficha in fichas_listado_entrenadores if ficha["activo"] is activo
+    )
+    ruta = f"/entrenadores/{ficha['id']}"
+    cambios = {
+        "nombre": "  Irene  ",
+        "apellidos": "Santos",
+        "email": f"editado-{uuid4().hex}@example.com",
+        "especialidad": "Yoga",
+    }
+    esperada = ficha | cambios | {"nombre": "Irene"}
+
+    respuesta = client.put(ruta, json=cambios)
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == esperada
+
+    consulta = client.get(ruta)
+    assert consulta.status_code == 200
+    assert consulta.json() == esperada
+
+
+@pytest.mark.parametrize("opcional", [{}, {"especialidad": None}], ids=["omitida", "null"])
+def test_editar_conserva_correo_propio_y_quita_especialidad(
+    client, fichas_listado_entrenadores, opcional
+):
+    ficha = next(ficha for ficha in fichas_listado_entrenadores if ficha["especialidad"])
+    ruta = f"/entrenadores/{ficha['id']}"
+    datos = {
+        "nombre": ficha["nombre"],
+        "apellidos": ficha["apellidos"],
+        "email": ficha["email"],
+    }
+
+    respuesta = client.put(ruta, json=datos | opcional)
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == ficha | {"especialidad": None}
+    assert client.get(ruta).json() == respuesta.json()
+
+
+@pytest.mark.parametrize("activo", [True, False], ids=["activo", "inactivo"])
+def test_editar_rechaza_correo_ajeno_y_conserva_la_ficha(
+    client, db, fichas_listado_entrenadores, datos_entrenador, activo
+):
+    # Cerramos el SAVEPOINT de preparación antes del rollback del PUT.
+    db.commit()
+    ficha = fichas_listado_entrenadores[0]
+    otra_ficha = next(
+        otra for otra in fichas_listado_entrenadores[1:] if otra["activo"] is activo
+    )
+    ruta = f"/entrenadores/{ficha['id']}"
+    cambios = datos_entrenador | {"email": otra_ficha["email"], "especialidad": "Yoga"}
+
+    respuesta = client.put(ruta, json=cambios)
+
+    assert respuesta.status_code == 409
+    consulta = client.get(ruta)
+    assert consulta.status_code == 200
+    assert consulta.json() == ficha
+
+
+def test_editar_entrenador_inexistente(
+    client, fichas_listado_entrenadores, datos_entrenador
+):
+    id_inexistente = fichas_listado_entrenadores[-1]["id"] + 1
+
+    respuesta = client.put(f"/entrenadores/{id_inexistente}", json=datos_entrenador)
+
+    assert respuesta.status_code == 404
+    assert respuesta.json() == {"detail": "Entrenador no encontrado"}
+
+
+@pytest.mark.parametrize("entrenador_id", ["abc", "0", "-1", "1.5"])
+def test_editar_rechaza_id_invalido(client, datos_entrenador, entrenador_id):
+    respuesta = client.put(f"/entrenadores/{entrenador_id}", json=datos_entrenador)
+
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"][0]["loc"] == ["path", "id"]
+
+
+@pytest.mark.parametrize("campo", ["nombre", "apellidos", "email"])
+def test_editar_exige_campos_obligatorios(
+    client, fichas_listado_entrenadores, datos_entrenador, campo
+):
+    ficha = fichas_listado_entrenadores[0]
+    datos_entrenador.pop(campo)
+
+    respuesta = client.put(f"/entrenadores/{ficha['id']}", json=datos_entrenador)
+
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"][0]["loc"] == ["body", campo]
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("nombre", "   "),
+        ("email", "sin-arroba"),
+        ("especialidad", "a" * 101),
+        ("id", 1),
+        ("activo", False),
+    ],
+)
+def test_editar_rechaza_cuerpo_invalido(
+    client, fichas_listado_entrenadores, datos_entrenador, campo, valor
+):
+    ficha = fichas_listado_entrenadores[0]
+
+    respuesta = client.put(
+        f"/entrenadores/{ficha['id']}", json=datos_entrenador | {campo: valor}
+    )
+
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"][0]["loc"] == ["body", campo]
