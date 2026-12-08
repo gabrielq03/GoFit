@@ -306,3 +306,43 @@ La ruta y sus respuestas están documentadas en Swagger (`/docs`).
 | --- | --- |
 | `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
 | `422 Unprocessable Entity` | El ID no es un entero positivo. |
+
+## US-07.4 · Editar un entrenador
+
+`PUT /entrenadores/{id}` actualiza la ficha de un entrenador activo o dado de baja.
+El `id` de la URL debe ser un entero positivo. El cuerpo requiere `nombre`,
+`apellidos` y `email` con las mismas reglas que en el alta.
+
+Si se omite `especialidad` o se envía `null`, se borra la especialidad anterior.
+El `id` y el estado `activo` se conservan y se rechazan si se incluyen en el cuerpo.
+La ruta está disponible en Swagger (`/docs`).
+
+### Ejemplo de petición `PUT /entrenadores/2`
+
+```json
+{
+  "nombre": "Mario",
+  "apellidos": "López",
+  "email": "mario.lopez@example.com"
+}
+```
+
+### Ejemplo de respuesta `200 OK`
+
+```json
+{
+  "id": 2,
+  "nombre": "Mario",
+  "apellidos": "López",
+  "email": "mario.lopez@example.com",
+  "especialidad": null,
+  "activo": false
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `200 OK` | La ficha se actualizó y se devuelve completa. |
+| `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
+| `409 Conflict` | El correo pertenece a otro entrenador activo o inactivo. La ficha conserva sus datos previos. |
+| `422 Unprocessable Entity` | El ID o el cuerpo son inválidos. |

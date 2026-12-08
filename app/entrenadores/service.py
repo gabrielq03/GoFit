@@ -3,15 +3,23 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.entrenadores.models import Entrenador
-from app.entrenadores.schemas import EntrenadorCreate
+from app.entrenadores.schemas import EntrenadorCreate, EntrenadorUpdate
 
 class EmailDuplicadoError(Exception):
     """El correo ya pertenece a un entrenador."""
 
 
 def crear_entrenador(db: Session, datos: EntrenadorCreate) -> Entrenador:
-    entrenador = Entrenador(**datos.model_dump())
 
+    id_existente = db.scalar(select(Entrenador.id).where(Entrenador.email == datos.email))
+    # evita saltos de id, al insertar un usuario con correo duplicado
+    if id_existente is not None:
+        raise EmailDuplicadoError("Ya existe un entrenador con ese correo electrónico")
+
+    return _guardar_entrenador(db, Entrenador(**datos.model_dump()))
+
+
+def _guardar_entrenador(db: Session, entrenador: Entrenador) -> Entrenador:
     try:
         db.add(entrenador)
         db.commit()
@@ -39,3 +47,15 @@ def listar_entrenadores(db: Session, activo: bool | None = None) -> list[Entrena
 
 def obtener_entrenador(db: Session, entrenador_id: int) -> Entrenador | None:
     return db.get(Entrenador, entrenador_id)
+
+def actualizar_entrenador(db: Session, entrenador_id: int, datos: EntrenadorUpdate) -> Entrenador | None:
+    entrenador = db.get(Entrenador, entrenador_id, with_for_update=True)
+    if entrenador is None:
+        return None
+
+    entrenador.nombre = datos.nombre
+    entrenador.apellidos = datos.apellidos
+    entrenador.email = datos.email
+    entrenador.especialidad = datos.especialidad
+
+    return _guardar_entrenador(db, entrenador)
