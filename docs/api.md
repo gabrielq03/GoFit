@@ -208,3 +208,141 @@ Errores: `404` con `{"detail":"Socio no encontrado"}` o
 `{"detail":"Membresía no encontrada"}`; `422` con `detail` como lista si
 el identificador/filtro es inválido; `500` con mensaje genérico de consulta.
 Swagger está disponible en `/docs` y el contrato en `/openapi.json`.
+
+## US-07.1 · Registrar un entrenador
+
+`POST /entrenadores`
+
+Crea una ficha activa. `nombre`, `apellidos` y `email` son obligatorios.
+`especialidad` es opcional y queda como `null` cuando se omite.
+El sistema asigna el `id` y establece `activo` en `true`.
+
+### Petición sin especialidad
+
+```json
+{
+  "nombre": "Lucía",
+  "apellidos": "Ramos",
+  "email": "lucia@example.com"
+}
+```
+
+### Respuesta `201 Created`
+
+```json
+{
+  "id": 1,
+  "nombre": "Lucía",
+  "apellidos": "Ramos",
+  "email": "lucia@example.com",
+  "especialidad": null,
+  "activo": true
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `409 Conflict` | El correo ya pertenece a un entrenador activo o inactivo. |
+| `422 Unprocessable Entity` | Falta un campo obligatorio, hay un valor inválido o el cuerpo incluye un campo adicional. |
+
+## US-07.2 · Listar entrenadores
+
+`GET /entrenadores` devuelve `200 OK` con las fichas ordenadas por `id`
+ascendente. `activo` es un parámetro de consulta booleano opcional.
+
+| Petición | Resultado |
+| --- | --- |
+| `GET /entrenadores` | Entrenadores activos e inactivos. |
+| `GET /entrenadores?activo=true` | Entrenadores activos. |
+| `GET /entrenadores?activo=false` | Entrenadores inactivos. |
+| `GET /entrenadores?activo=invalido` | `422` por un valor inválido del filtro. |
+
+### Ejemplo de respuesta `200 OK`
+
+```json
+[
+  {
+    "id": 1,
+    "nombre": "Lucía",
+    "apellidos": "Ramos",
+    "email": "lucia@example.com",
+    "especialidad": "Pilates",
+    "activo": true
+  },
+  {
+    "id": 2,
+    "nombre": "Mario",
+    "apellidos": "López",
+    "email": "mario@example.com",
+    "especialidad": null,
+    "activo": false
+  }
+]
+```
+
+Si la tabla está vacía o el filtro no encuentra coincidencias, la API devuelve
+`200 OK` con `[]`. La ruta y el filtro aparecen en Swagger (`/docs`).
+
+## US-07.3 · Consultar un entrenador
+
+`GET /entrenadores/{id}` devuelve la ficha completa de un entrenador activo
+o dado de baja. El parámetro `id` de la URL debe ser un entero positivo.
+La ruta y sus respuestas están documentadas en Swagger (`/docs`).
+
+### Ejemplo de respuesta `200 OK` para `GET /entrenadores/2`
+
+```json
+{
+  "id": 2,
+  "nombre": "Mario",
+  "apellidos": "López",
+  "email": "mario@example.com",
+  "especialidad": null,
+  "activo": false
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
+| `422 Unprocessable Entity` | El ID no es un entero positivo. |
+
+## US-07.4 · Editar un entrenador
+
+`PUT /entrenadores/{id}` actualiza la ficha de un entrenador activo o dado de baja.
+El `id` de la URL debe ser un entero positivo. El cuerpo requiere `nombre`,
+`apellidos` y `email` con las mismas reglas que en el alta.
+
+Si se omite `especialidad` o se envía `null`, se borra la especialidad anterior.
+El `id` y el estado `activo` se conservan y se rechazan si se incluyen en el cuerpo.
+La ruta está disponible en Swagger (`/docs`).
+
+### Ejemplo de petición `PUT /entrenadores/2`
+
+```json
+{
+  "nombre": "Mario",
+  "apellidos": "López",
+  "email": "mario.lopez@example.com"
+}
+```
+
+### Ejemplo de respuesta `200 OK`
+
+```json
+{
+  "id": 2,
+  "nombre": "Mario",
+  "apellidos": "López",
+  "email": "mario.lopez@example.com",
+  "especialidad": null,
+  "activo": false
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `200 OK` | La ficha se actualizó y se devuelve completa. |
+| `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
+| `409 Conflict` | El correo pertenece a otro entrenador activo o inactivo. La ficha conserva sus datos previos. |
+| `422 Unprocessable Entity` | El ID o el cuerpo son inválidos. |
