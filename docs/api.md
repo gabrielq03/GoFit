@@ -209,6 +209,43 @@ Errores: `404` con `{"detail":"Socio no encontrado"}` o
 el identificador/filtro es inválido; `500` con mensaje genérico de consulta.
 Swagger está disponible en `/docs` y el contrato en `/openapi.json`.
 
+## US-05.1 · Crear una membresía
+
+`POST /membresias`
+
+Registra la membresía de un socio con fecha de inicio, fecha de fin y precio.
+Inicio y fin son inclusivos. La membresía se crea no cancelada; el estado se
+calcula al responder (`futura`, `vigente`, `vencida` o `cancelada`).
+
+Campos del cuerpo (todos obligatorios, no se admiten campos adicionales):
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `socio_id` | entero | Mayor que 0; el socio debe existir |
+| `fecha_inicio` | fecha `AAAA-MM-DD` | |
+| `fecha_fin` | fecha `AAAA-MM-DD` | No puede ser anterior a `fecha_inicio` |
+| `precio` | decimal | 0 o más, con 2 decimales como máximo |
+
+Ejemplo de petición:
+
+```json
+{"socio_id":2,"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-31","precio":30}
+```
+
+Respuesta `201 Created` (ejemplo a 09/12/2026):
+
+```json
+{"id":1,"socio_id":2,"fecha_inicio":"2026-12-01","fecha_fin":"2026-12-31","precio":"30.00","cancelada":false,"estado":"vigente","vigente":true}
+```
+
+Errores:
+
+| Código | Motivo | Ejemplo |
+|---|---|---|
+| 404 | No existe un socio con ese identificador | `{"detail":"Socio no encontrado"}` |
+| 422 | Datos inválidos: precio negativo, fechas al revés, campo extra o campo ausente | `{"detail":[{"type":"greater_than_equal","loc":["body","precio"],"msg":"Input should be greater than or equal to 0","input":-1,"ctx":{"ge":0}}]}` |
+| 500 | Error de base de datos al crear | `{"detail":"Error al crear la membresía"}` |
+
 ## US-07.1 · Registrar un entrenador
 
 `POST /entrenadores`
