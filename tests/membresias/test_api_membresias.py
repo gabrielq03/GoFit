@@ -1,9 +1,9 @@
 import pytest
 
 
-def cuerpo(socio_id, **cambios):
+def cuerpo(id_socio, **cambios):
     datos = {
-        "socio_id": socio_id,
+        "socio_id": id_socio,
         "fecha_inicio": "2026-12-01",
         "fecha_fin": "2026-12-31",
         "precio": 30,
