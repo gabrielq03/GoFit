@@ -346,3 +346,57 @@ La ruta está disponible en Swagger (`/docs`).
 | `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
 | `409 Conflict` | El correo pertenece a otro entrenador activo o inactivo. La ficha conserva sus datos previos. |
 | `422 Unprocessable Entity` | El ID o el cuerpo son inválidos. |
+
+## US-08.1 · Programar una clase
+
+`POST /clases` programa una clase semanal con un entrenador activo. El día
+va de `1` (lunes) a `7` (domingo). La hora corresponde al horario local del
+gimnasio y se indica sin zona horaria.
+
+<!-- ### NUEVO -->
+La clase debe empezar a las `08:00` o más tarde y terminar como máximo a las
+`22:00`. Su duración debe estar entre 1 y 240 minutos y su aforo debe ser mayor
+que cero.
+<!-- ### NUEVO -->
+
+`descripcion` es opcional y acepta `null`. Si se omite `duracion_minutos`,
+la clase dura 60 minutos. El sistema asigna el `id` y registra `activa=true`.
+
+### Ejemplo de petición
+
+```json
+{
+  "nombre": "Pilates",
+  "entrenador_id": 2,
+  "dia_semana": 1,
+  "hora": "18:00",
+  "aforo_maximo": 12
+}
+```
+
+### Ejemplo de respuesta `201 Created`
+
+```json
+{
+  "id": 15,
+  "nombre": "Pilates",
+  "entrenador_id": 2,
+  "dia_semana": 1,
+  "hora": "18:00:00",
+  "duracion_minutos": 60,
+  "aforo_maximo": 12,
+  "descripcion": null,
+  "activa": true
+}
+```
+
+<!-- ### NUEVO -->
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | El entrenador indicado no existe. |
+| `409 Conflict` | El entrenador está inactivo o ya tiene una clase activa que se solapa ese día. |
+| `422 Unprocessable Entity` | Datos inválidos, duración fuera de 1 a 240 minutos o clase fuera del horario del gimnasio. |
+<!-- ### NUEVO -->
+
+Dos clases del mismo entrenador pueden ser contiguas. Entrenadores distintos
+pueden impartir clases simultáneas. La ruta aparece en Swagger (`/docs`).
