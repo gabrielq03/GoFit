@@ -1,5 +1,5 @@
 from datetime import time, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
@@ -10,7 +10,7 @@ HORA_APERTURA = time(8, 0)
 HORA_CIERRE = time(22, 0)
 
 NombreClase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-
+EstadoClase = Literal["activa", "inactiva", "todas"]
 
 def time_to_timedelta(hora: time) -> timedelta:
     return timedelta(
@@ -70,3 +70,13 @@ class ClaseResponse(BaseModel):
     aforo_maximo: int
     descripcion: str | None
     activa: bool
+
+class EntrenadorResumenResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nombre: str
+    apellidos: str
+
+class ClaseDetalleResponse(ClaseResponse):
+    entrenador: EntrenadorResumenResponse

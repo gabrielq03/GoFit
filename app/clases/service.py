@@ -5,7 +5,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.clases.models import Clase
-from app.clases.schemas import ClaseCreate, time_to_timedelta
+
+from app.clases.schemas import (
+    ClaseCreate,ClaseDetalleResponse,ClaseResponse,
+    EntrenadorResumenResponse,EstadoClase,time_to_timedelta,
+)
+
 from app.entrenadores.models import Entrenador
 
 
@@ -56,3 +61,34 @@ def programar_clase(db: Session, datos: ClaseCreate) -> Clase:
 
     db.refresh(clase)
     return clase
+
+def listar_clases(db: Session,*,estado: EstadoClase = "activa",dia_semana: int | None = None,entrenador_id: int | None = None) -> list[Clase]:
+    consulta = select(Clase)
+
+    if estado != "todas":
+        consulta = consulta.where(Clase.activa.is_(estado == "activa"))
+    if dia_semana is not None:
+        consulta = consulta.where(Clase.dia_semana == dia_semana)
+    if entrenador_id is not None:
+        consulta = consulta.where(Clase.entrenador_id == entrenador_id)
+
+    consulta = consulta.order_by(Clase.dia_semana, Clase.hora, Clase.id)
+    return list(db.scalars(consulta))
+
+
+def obtener_clase(db: Session, clase_id: int) -> ClaseDetalleResponse | None:
+    consulta = (
+        select(Clase, Entrenador)
+        .join(Entrenador, Clase.entrenador_id == Entrenador.id)
+        .where(Clase.id == clase_id)
+    )
+    fila = db.execute(consulta).one_or_none()
+    if fila is None:
+        return None
+
+    clase, entrenador = fila
+    datos_clase = ClaseResponse.model_validate(clase)
+    return ClaseDetalleResponse(
+        **datos_clase.model_dump(),
+        entrenador=EntrenadorResumenResponse.model_validate(entrenador),
+    )

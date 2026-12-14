@@ -400,3 +400,54 @@ la clase dura 60 minutos. El sistema asigna el `id` y registra `activa=true`.
 
 Dos clases del mismo entrenador pueden ser contiguas. Entrenadores distintos
 pueden impartir clases simultáneas. La ruta aparece en Swagger (`/docs`).
+
+## US-08.2 · Consultar el horario y la ficha de clase
+
+### Consultar el horario
+
+`GET /clases` devuelve `200 OK` y ordena las clases por día, hora e ID, en
+orden ascendente. Los tres filtros son opcionales y se pueden combinar.
+
+| Parámetro | Valores |
+| --- | --- |
+| `estado` | `activa` (por defecto), `inactiva` o `todas`. |
+| `dia_semana` | Entero de `1` (lunes) a `7` (domingo). |
+| `entrenador_id` | ID entero positivo del entrenador. |
+
+Por ejemplo, `GET /clases?dia_semana=1&entrenador_id=2&estado=todas` devuelve
+las clases del lunes del entrenador 2, tanto activas como inactivas. Si no
+hay coincidencias, devuelve `200 OK` con `[]`. Un filtro inválido devuelve
+`422 Unprocessable Entity`.
+
+### Consultar la ficha
+
+`GET /clases/{id}` devuelve `200 OK` con la ficha de una clase activa o
+inactiva. Incluye el ID, nombre y apellidos de su entrenador.
+
+Ejemplo de respuesta de `GET /clases/15`.
+
+```json
+{
+  "id": 15,
+  "nombre": "Pilates",
+  "entrenador_id": 2,
+  "dia_semana": 1,
+  "hora": "18:00:00",
+  "duracion_minutos": 60,
+  "aforo_maximo": 12,
+  "descripcion": null,
+  "activa": true,
+  "entrenador": {
+    "id": 2,
+    "nombre": "Ana",
+    "apellidos": "García"
+  }
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | No existe una clase con el ID indicado. |
+| `422 Unprocessable Entity` | El ID de la URL es inválido. |
+
+Las dos rutas aparecen en Swagger (`/docs`).
