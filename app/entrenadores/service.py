@@ -59,3 +59,21 @@ def actualizar_entrenador(db: Session, entrenador_id: int, datos: EntrenadorUpda
     entrenador.especialidad = datos.especialidad
 
     return _guardar_entrenador(db, entrenador)
+
+def dar_de_baja_entrenador(db: Session, entrenador_id: int) -> Entrenador | None:
+    entrenador = db.get(Entrenador, entrenador_id, with_for_update=True)
+    if entrenador is None:
+        return None
+
+    if not entrenador.activo:
+        return entrenador
+
+    entrenador.activo = False
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    db.refresh(entrenador)
+    return entrenador

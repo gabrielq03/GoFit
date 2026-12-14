@@ -97,3 +97,22 @@ def editar_entrenador(
         )
 
     return entrenador
+
+@router.delete(
+    "/{id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Dar de baja un entrenador",
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "Entrenador no encontrado."},
+    },
+)
+def dar_de_baja_entrenador(
+    id: int = Path(gt=0, description="ID del entrenador. Debe ser un entero positivo."),
+    db: Session = Depends(get_db),
+):
+    entrenador = service.dar_de_baja_entrenador(db, id)
+    if entrenador is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Entrenador no encontrado",
+        )
