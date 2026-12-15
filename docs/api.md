@@ -539,3 +539,33 @@ queda pendiente registrar qué entrenador impartió cada fecha pasada.
 
 La US-07.5 puede reutilizar la validación y la reasignación dentro de
 su propia transacción. La ruta aparece en Swagger (`/docs`).
+
+## US-08.4 · Modificar el aforo de una clase
+
+`PATCH /clases/{id}` acepta una operación por petición. Envía `aforo_maximo`
+para cambiar el aforo o `entrenador_id` para reasignar al entrenador.
+
+Ejemplo de cambio de aforo.
+
+```json
+{
+  "aforo_maximo": 8
+}
+```
+
+Devuelve `200 OK` con la ficha actualizada en `clase` y
+`reservas_canceladas: 0`. Se cuentan las inscripciones de cada
+`fecha_clase` por separado. La fecha de hoy cuenta si todavía no ha llegado
+la hora de inicio en la zona del gimnasio (`Europe/Madrid`). Si una fecha
+tiene exactamente tantas reservas como el nuevo aforo, queda completa.
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | La clase indicada no existe. |
+| `409 Conflict` | La clase está inactiva o alguna fecha futura supera el nuevo aforo. Se conserva el aforo anterior. |
+| `422 Unprocessable Entity` | El ID o el aforo son inválidos, o el cuerpo incluye ambos cambios. |
+
+El cambio bloquea la fila de la clase durante el recuento y la escritura.
+La US-10 debe adquirir ese mismo bloqueo antes de comprobar plazas e
+insertar la inscripción. El cuerpo y las respuestas aparecen en Swagger
+(`/docs`).

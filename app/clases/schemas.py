@@ -86,6 +86,10 @@ class ClaseReasignacion(BaseModel):
 
     entrenador_id: int = Field(strict=True, gt=0, le=MAX_ENTERO_POSTGRES)
 
+class ClaseCambioAforo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aforo_maximo: int = Field(strict=True, gt=0, le=MAX_ENTERO_POSTGRES)
 
 class ClaseCambioResponse(BaseModel):
     clase: ClaseDetalleResponse
