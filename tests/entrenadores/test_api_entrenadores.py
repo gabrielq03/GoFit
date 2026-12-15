@@ -345,3 +345,49 @@ def test_editar_rechaza_cuerpo_invalido(
 
     assert respuesta.status_code == 422
     assert respuesta.json()["detail"][0]["loc"] == ["body", campo]
+
+
+@pytest.mark.parametrize("activo", [True, False], ids=["activo", "inactivo"])
+def test_dar_de_baja_entrenador_y_consultar(client, fichas_listado_entrenadores, activo):
+    ficha = next(
+        ficha for ficha in fichas_listado_entrenadores if ficha["activo"] is activo
+    )
+    ruta = f"/entrenadores/{ficha['id']}"
+
+    respuesta = client.delete(ruta)
+
+    assert respuesta.status_code == 204
+    assert respuesta.content == b""
+
+    consulta = client.get(ruta)
+    assert consulta.status_code == 200
+    assert consulta.json() == ficha | {"activo": False}
+
+
+def test_repetir_la_baja_devuelve_204(client, fichas_listado_entrenadores):
+    ficha = fichas_listado_entrenadores[0]
+    ruta = f"/entrenadores/{ficha['id']}"
+
+    primera = client.delete(ruta)
+    segunda = client.delete(ruta)
+
+    assert primera.status_code == 204
+    assert segunda.status_code == 204
+    assert client.get(ruta).json() == ficha | {"activo": False}
+
+
+def test_dar_de_baja_entrenador_inexistente(client, fichas_listado_entrenadores):
+    id_inexistente = fichas_listado_entrenadores[-1]["id"] + 1
+
+    respuesta = client.delete(f"/entrenadores/{id_inexistente}")
+
+    assert respuesta.status_code == 404
+    assert respuesta.json() == {"detail": "Entrenador no encontrado"}
+
+
+@pytest.mark.parametrize("entrenador_id", ["abc", "0", "-1", "1.5"])
+def test_dar_de_baja_rechaza_id_invalido(client, entrenador_id):
+    respuesta = client.delete(f"/entrenadores/{entrenador_id}")
+
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"][0]["loc"] == ["path", "id"]   
