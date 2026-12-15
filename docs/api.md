@@ -569,3 +569,82 @@ El cambio bloquea la fila de la clase durante el recuento y la escritura.
 La US-10 debe adquirir ese mismo bloqueo antes de comprobar plazas e
 insertar la inscripción. El cuerpo y las respuestas aparecen en Swagger
 (`/docs`).
+
+## US-08.5 · Reprogramar una clase
+
+`PATCH /clases/{id}` permite modificar el horario semanal de una clase activa.
+
+Los campos `dia_semana`, `hora` y `duracion_minutos` deben enviarse juntos.
+La reprogramación constituye una operación independiente del cambio de
+entrenador y de la modificación del aforo.
+
+Ejemplo de petición.
+
+```json
+{
+  "dia_semana": 2,
+  "hora": "18:00",
+  "duracion_minutos": 90
+}
+```
+
+### Reglas de programación
+
+- `dia_semana` admite valores del 1 (lunes) al 7 (domingo).
+- El horario debe quedar comprendido entre las 08:00 y las 22:00.
+- La duración debe estar comprendida entre 1 y 240 minutos.
+- El entrenador debe estar activo y disponible.
+- Se permiten clases consecutivas.
+- Se comprueban los solapamientos con las demás clases activas del entrenador.
+
+### Gestión de reservas
+
+Las reservas futuras se determinan utilizando el horario anterior de la
+clase y la hora local del gimnasio (`Europe/Madrid`).
+
+Un cambio de día conserva las reservas futuras compatibles con el nuevo
+día semanal cuando se mantienen la hora y la duración.
+
+Un cambio de hora o duración cancela las reservas futuras afectadas.
+
+Las inscripciones correspondientes a fechas pasadas y a clases que ya
+han comenzado se conservan.
+
+Repetir el mismo horario devuelve `200 OK` con `reservas_canceladas: 0`.
+
+### Ejemplo de respuesta
+
+```json
+{
+  "clase": {
+    "id": 15,
+    "nombre": "Pilates",
+    "entrenador_id": 2,
+    "dia_semana": 2,
+    "hora": "18:00:00",
+    "duracion_minutos": 90,
+    "aforo_maximo": 12,
+    "descripcion": null,
+    "activa": true,
+    "entrenador": {
+      "id": 2,
+      "nombre": "Ana",
+      "apellidos": "García"
+    }
+  },
+  "reservas_canceladas": 3
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `200 OK` | Reprogramación realizada correctamente. |
+| `404 Not Found` | La clase indicada no existe. |
+| `409 Conflict` | Clase inactiva, entrenador no disponible o solapamiento. |
+| `422 Unprocessable Entity` | ID inválido, horario incorrecto o campos incompletos. |
+
+La actualización del horario y la cancelación de reservas se realizan
+dentro de una única transacción. Si falla la operación, se recuperan
+los datos anteriores.
+
+La ruta está documentada en Swagger (`/docs`).
