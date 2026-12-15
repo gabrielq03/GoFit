@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Path, Query
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.clases import service, reasignacion
+from app.clases import service, reasignacion, reprogramacion
 from app.clases.schemas import (
     MAX_ENTERO_POSTGRES,
     ClaseCambioAforo,
@@ -10,6 +10,7 @@ from app.clases.schemas import (
     ClaseCreate,
     ClaseDetalleResponse,
     ClaseReasignacion,
+    ClaseReprogramacion,
     ClaseResponse,
     EstadoClase,
 )
@@ -93,52 +94,86 @@ def consultar_clase(
 @router.patch(
     "/{id}",
     response_model=ClaseCambioResponse,
-    summary="Editar el entrenador o el aforo de una clase",
+    summary="Editar el entrenador, el aforo o el horario de una clase",
     description=(
-        "Envía entrenador_id para reasignar al entrenador o aforo_maximo para cambiar las plazas. "
-        "Cada petición acepta un solo cambio y conserva las inscripciones existentes."
+        "Envía una sola operación por petición. Usa entrenador_id, aforo_maximo "
+        "o los tres campos de horario juntos (dia_semana, hora y duracion_minutos). "
+        "Al reprogramar, se cancelan las reservas futuras afectadas según la hora "
+        "de inicio anterior. La respuesta indica cuántas se han cancelado."
     ),
     responses={
-        status.HTTP_404_NOT_FOUND: {"description": "La clase o el entrenador no existen."},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "La clase o el entrenador no existen."
+        },
         status.HTTP_409_CONFLICT: {
             "description": (
-                "La clase o el entrenador están inactivos, o hay un solapamiento o "
-                "alguna fecha futura tiene más reservas que el nuevo aforo."
+                "Clase inactiva, entrenador no disponible, solapamiento "
+                "o más reservas que plazas."
             ),
         },
     },
 )
-
-# ahora se pueden editar dos parametros...
-
 def editar_clase(
-    datos: ClaseReasignacion | ClaseCambioAforo,
-
-    id: int = Path(gt=0, le=MAX_ENTERO_POSTGRES, description="ID de la clase."),
+    datos: ClaseReasignacion | ClaseCambioAforo | ClaseReprogramacion,
+    id: int = Path(
+        gt=0,
+        le=MAX_ENTERO_POSTGRES,
+        description="ID de la clase."
+    ),
     db: Session = Depends(get_db),
 ):
     try:
-        if isinstance(datos, ClaseReasignacion):
-            reasignacion.reasignar_entrenador(db, id, datos.entrenador_id)
-            clase = service.obtener_clase(db, id)
-        else:
+        canceladas = 0
+
+        if isinstance(datos, ClaseCambioAforo):
             clase = service.cambiar_aforo(db, id, datos.aforo_maximo)
 
+        else:
+            if isinstance(datos, ClaseReasignacion):
+                reasignacion.reasignar_entrenador(
+                    db, id, datos.entrenador_id
+                )
+            else:
+                canceladas = reprogramacion.reprogramar_clase(
+                    db, id, datos
+                )
+
+            clase = service.obtener_clase(db, id)
+
         if clase is None:
-            raise reasignacion.ClaseNoEncontradaError("Clase no encontrada")
-        respuesta = ClaseCambioResponse(clase=clase, reservas_canceladas=0)
+            raise reasignacion.ClaseNoEncontradaError(
+                "Clase no encontrada"
+            )
+
+        respuesta = ClaseCambioResponse(
+            clase=clase,
+            reservas_canceladas=canceladas,
+        )
+
         db.commit()
+
         return respuesta
-    except (reasignacion.ClaseNoEncontradaError, service.EntrenadorNoEncontradoError) as error:
+
+    except (
+        reasignacion.ClaseNoEncontradaError,
+        service.EntrenadorNoEncontradoError,
+    ) as error:
+
         db.rollback()
+
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
         ) from error
+
     except service.ConflictoClaseError as error:
         db.rollback()
+
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(error)
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
         ) from error
+
     except SQLAlchemyError:
         db.rollback()
         raise
