@@ -1,10 +1,11 @@
 from datetime import date
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.membresias.models import Membresia
-from app.membresias.schemas import MembresiaResponse
+from app.membresias.schemas import MembresiaCreate, MembresiaResponse
 from app.socios.models import Socio
 
 
@@ -56,3 +57,19 @@ def listar_membresias(db: Session, socio_id: int) -> list[Membresia]:
     return list(db.scalars(select(Membresia).where(
         Membresia.socio_id == socio_id,
     ).order_by(Membresia.fecha_inicio, Membresia.id)))
+
+
+def crear_membresia(db: Session, datos: MembresiaCreate) -> Membresia:
+    if db.get(Socio, datos.socio_id) is None:
+        raise NoEncontradoError("Socio no encontrado")
+
+    membresia = Membresia(**datos.model_dump())
+    try:
+        db.add(membresia)
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    db.refresh(membresia)
+    return membresia

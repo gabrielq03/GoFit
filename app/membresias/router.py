@@ -1,15 +1,33 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.membresias import service
-from app.membresias.schemas import MembresiaResponse
-from app.socios.schemas import ErrorResponse
+from app.membresias.schemas import MembresiaCreate, MembresiaResponse
+from app.socios.schemas import ErrorResponse, ValidationErrorResponse
 
 router = APIRouter(prefix="/membresias", tags=["Membresías"])
+
+
+@router.post("", response_model=MembresiaResponse, status_code=status.HTTP_201_CREATED,
+             summary="Asignar membresía",
+             description="Registra la membresía de un socio con fecha de inicio, fecha de fin y precio.",
+             responses={
+                 404: {"model": ErrorResponse, "description": "No existe un socio con ese identificador."},
+                 422: {"model": ValidationErrorResponse, "description": "Los datos enviados no son válidos."},
+                 500: {"model": ErrorResponse, "description": "Error al crear la membresía."},
+             })
+def crear_membresia(datos: MembresiaCreate, db: Session = Depends(get_db),
+                    hoy: date = Depends(service.fecha_actual)):
+    try:
+        return service.respuesta_membresia(service.crear_membresia(db, datos), hoy)
+    except service.NoEncontradoError as error:
+        raise HTTPException(404, str(error)) from error
+    except SQLAlchemyError as error:
+        raise HTTPException(500, "Error al crear la membresía") from error
 
 
 @router.get("", response_model=list[MembresiaResponse], summary="Consultar membresías del socio",
