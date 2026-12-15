@@ -80,3 +80,13 @@ class EntrenadorResumenResponse(BaseModel):
 
 class ClaseDetalleResponse(ClaseResponse):
     entrenador: EntrenadorResumenResponse
+
+class ClaseReasignacion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entrenador_id: int = Field(strict=True, gt=0, le=MAX_ENTERO_POSTGRES)
+
+
+class ClaseCambioResponse(BaseModel):
+    clase: ClaseDetalleResponse
+    reservas_canceladas: int

@@ -451,3 +451,24 @@ Ejemplo de respuesta de `GET /clases/15`.
 | `422 Unprocessable Entity` | El ID de la URL es inválido. |
 
 Las dos rutas aparecen en Swagger (`/docs`).
+
+## US-08.3 · Reasignar el entrenador de una clase
+
+`PATCH /clases/{id}` recibe `{"entrenador_id": 3}`. Devuelve `200 OK`
+con la ficha actualizada en `clase` y `reservas_canceladas: 0`.
+
+Se comprueba que la clase y el entrenador estén activos, que el horario
+semanal sea compatible y que el sustituto esté disponible en las fechas
+futuras con reservas. Las inscripciones conservan sus IDs y fechas.
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | La clase o el entrenador no existen. |
+| `409 Conflict` | La clase o el entrenador están inactivos, o hay un solapamiento. |
+| `422 Unprocessable Entity` | El ID o el cuerpo de la petición son inválidos. |
+
+La ficha muestra el entrenador actual de la serie. Con el esquema actual
+queda pendiente registrar qué entrenador impartió cada fecha pasada.
+
+La US-07.5 puede reutilizar la validación y la reasignación dentro de
+su propia transacción. La ruta aparece en Swagger (`/docs`).
