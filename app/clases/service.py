@@ -17,15 +17,40 @@ from app.entrenadores.models import Entrenador
 class EntrenadorNoEncontradoError(Exception):
     """El entrenador indicado no existe."""
 
-
 class ConflictoClaseError(Exception):
     """El entrenador no puede impartir la clase solicitada."""
 
+def clases_solapadas(
+    db: Session,
+    entrenador_id: int,
+    hora: time,
+    duracion_minutos: int,
+    *,
+    dia_semana: int | None = None,
+    excluir_clase_id: int | None = None,
+) -> list[Clase]:
+    consulta = select(Clase).where(
+        Clase.entrenador_id == entrenador_id,
+        Clase.activa.is_(True),
+    )
+    if dia_semana is not None:
+        consulta = consulta.where(Clase.dia_semana == dia_semana)
+    if excluir_clase_id is not None:
+        consulta = consulta.where(Clase.id != excluir_clase_id)
+
+    inicio = time_to_timedelta(hora)
+    fin = inicio + timedelta(minutes=duracion_minutos)
+    solapadas = []
+
+    for otra in db.scalars(consulta):
+        otro_inicio = time_to_timedelta(otra.hora)
+        otro_fin = otro_inicio + timedelta(minutes=otra.duracion_minutos)
+        if otro_inicio < fin and inicio < otro_fin:
+            solapadas.append(otra)
+
+    return solapadas
 
 def programar_clase(db: Session, datos: ClaseCreate) -> Clase:
-    inicio = time_to_timedelta(datos.hora)
-    fin = inicio + timedelta(minutes=datos.duracion_minutos)
-
     try:
         # El bloqueo dura hasta el commit o el rollback.
         entrenador = db.get(Entrenador, datos.entrenador_id, with_for_update=True)
@@ -34,22 +59,13 @@ def programar_clase(db: Session, datos: ClaseCreate) -> Clase:
         if not entrenador.activo:
             raise ConflictoClaseError("El entrenador está inactivo")
 
-        # Calculamos inicio y fin como intervalos desde las 00:00.
-
-        inicio_existente = Clase.hora - time.min
-        fin_existente = inicio_existente + Clase.duracion_minutos * timedelta(minutes=1)
-        solapada = (
-            select(Clase.id)
-            .where(
-                Clase.entrenador_id == datos.entrenador_id,
-                Clase.dia_semana == datos.dia_semana,
-                Clase.activa.is_(True),
-                inicio_existente < fin,
-                fin_existente > inicio,
-            )
-            .limit(1)
-        )
-        if db.scalar(solapada) is not None:
+        if clases_solapadas(
+            db,
+            datos.entrenador_id,
+            datos.hora,
+            datos.duracion_minutos,
+            dia_semana=datos.dia_semana,
+        ):
             raise ConflictoClaseError("El entrenador ya tiene una clase activa en ese horario")
 
         clase = Clase(**datos.model_dump())

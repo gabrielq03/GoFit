@@ -1,8 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Path, Query
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.clases import service
-from app.clases.schemas import ClaseCreate, ClaseResponse, ClaseDetalleResponse, EstadoClase, MAX_ENTERO_POSTGRES
+from app.clases import service, reasignacion
+from app.clases.schemas import (
+    MAX_ENTERO_POSTGRES,
+    ClaseCambioResponse,
+    ClaseCreate,
+    ClaseDetalleResponse,
+    ClaseReasignacion,
+    ClaseResponse,
+    EstadoClase,
+)
+
 from app.core.database import get_db
 
 router = APIRouter(prefix="/clases", tags=["Clases"])
@@ -78,3 +88,42 @@ def consultar_clase(
             detail="Clase no encontrada",
         )
     return clase
+
+@router.patch(
+    "/{id}",
+    response_model=ClaseCambioResponse,
+    summary="Reasignar el entrenador de una clase",
+    description="Actualiza el entrenador de la serie semanal y conserva sus inscripciones.",
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "La clase o el entrenador no existen."},
+        status.HTTP_409_CONFLICT: {
+            "description": "La clase o el entrenador están inactivos, o hay un solapamiento.",
+        },
+    },
+)
+def cambiar_entrenador(
+    datos: ClaseReasignacion,
+    id: int = Path(gt=0, le=MAX_ENTERO_POSTGRES, description="ID de la clase."),
+    db: Session = Depends(get_db),
+):
+    try:
+        reasignacion.reasignar_entrenador(db, id, datos.entrenador_id)
+        clase = service.obtener_clase(db, id)
+        if clase is None:
+            raise reasignacion.ClaseNoEncontradaError("Clase no encontrada")
+        respuesta = ClaseCambioResponse(clase=clase, reservas_canceladas=0)
+        db.commit()
+        return respuesta
+    except (reasignacion.ClaseNoEncontradaError, service.EntrenadorNoEncontradoError) as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
+        ) from error
+    except service.ConflictoClaseError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(error)
+        ) from error
+    except SQLAlchemyError:
+        db.rollback()
+        raise
