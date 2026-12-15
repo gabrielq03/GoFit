@@ -20,23 +20,23 @@ def time_to_timedelta(hora: time) -> timedelta:
         microseconds=hora.microsecond,
     )
 
+class ClaseReprogramacion(BaseModel):
 
-class ClaseCreate(BaseModel):
+    # dia_semana, hora, duracion minutos 
+
     model_config = ConfigDict(extra="forbid")
 
-    nombre: NombreClase
-    entrenador_id: int = Field(strict=True, gt=0, le=MAX_ENTERO_POSTGRES)
-    dia_semana: int = Field(strict=True, ge=1, le=7, description="1 es lunes y 7 es domingo.")
+    dia_semana: int = Field(
+        strict=True, ge=1, le=7,
+        description="1 es lunes y 7 es domingo."
+    )
 
     hora: time = Field(
-        description="Hora local del gimnasio, sin zona horaria. La clase debe quedar entre 08:00 y 22:00.",
+        description="Hora local del gimnasio, sin zona horaria. Horario de 08:00 a 22:00.",
         examples=["18:00"],
     )
-    
-    aforo_maximo: int = Field(strict=True, gt=0, le=MAX_ENTERO_POSTGRES)
-    descripcion: str | None = None
 
-    duracion_minutos: int = Field(default=60, strict=True, gt=0, le=240)
+    duracion_minutos: int = Field(strict=True, gt=0, le=240)
 
     @field_validator("hora", mode="before")
     @classmethod
@@ -46,17 +46,28 @@ class ClaseCreate(BaseModel):
         return valor
 
     @model_validator(mode="after")
-    def validar_horario(self) -> "ClaseCreate":
+    def validar_horario(self) -> "ClaseReprogramacion":
         if self.hora.tzinfo is not None:
             raise ValueError("Indica la hora local sin zona horaria")
 
-        fin = time_to_timedelta(self.hora) + timedelta(minutes=self.duracion_minutos)
+        fin = time_to_timedelta(self.hora) + timedelta(
+            minutes=self.duracion_minutos
+        )
 
         if self.hora < HORA_APERTURA or fin > time_to_timedelta(HORA_CIERRE):
-            raise ValueError("La clase debe quedar dentro del horario del gimnasio de 08:00 a 22:00")
+            raise ValueError(
+                "La clase debe quedar dentro del horario del gimnasio de 08:00 a 22:00"
+            )
 
         return self
 
+class ClaseCreate(ClaseReprogramacion):
+    nombre: NombreClase
+    entrenador_id: int = Field(strict=True, gt=0, le=MAX_ENTERO_POSTGRES)
+    aforo_maximo: int = Field(strict=True, gt=0, le=MAX_ENTERO_POSTGRES)
+    descripcion: str | None = None
+
+    duracion_minutos: int = Field(default=60, strict=True, gt=0, le=240)
 
 class ClaseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
