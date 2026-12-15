@@ -5,6 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.clases import service, reasignacion
 from app.clases.schemas import (
     MAX_ENTERO_POSTGRES,
+    ClaseCambioAforo,
     ClaseCambioResponse,
     ClaseCreate,
     ClaseDetalleResponse,
@@ -92,23 +93,37 @@ def consultar_clase(
 @router.patch(
     "/{id}",
     response_model=ClaseCambioResponse,
-    summary="Reasignar el entrenador de una clase",
-    description="Actualiza el entrenador de la serie semanal y conserva sus inscripciones.",
+    summary="Editar el entrenador o el aforo de una clase",
+    description=(
+        "Envía entrenador_id para reasignar al entrenador o aforo_maximo para cambiar las plazas. "
+        "Cada petición acepta un solo cambio y conserva las inscripciones existentes."
+    ),
     responses={
         status.HTTP_404_NOT_FOUND: {"description": "La clase o el entrenador no existen."},
         status.HTTP_409_CONFLICT: {
-            "description": "La clase o el entrenador están inactivos, o hay un solapamiento.",
+            "description": (
+                "La clase o el entrenador están inactivos, o hay un solapamiento o "
+                "alguna fecha futura tiene más reservas que el nuevo aforo."
+            ),
         },
     },
 )
-def cambiar_entrenador(
-    datos: ClaseReasignacion,
+
+# ahora se pueden editar dos parametros...
+
+def editar_clase(
+    datos: ClaseReasignacion | ClaseCambioAforo,
+
     id: int = Path(gt=0, le=MAX_ENTERO_POSTGRES, description="ID de la clase."),
     db: Session = Depends(get_db),
 ):
     try:
-        reasignacion.reasignar_entrenador(db, id, datos.entrenador_id)
-        clase = service.obtener_clase(db, id)
+        if isinstance(datos, ClaseReasignacion):
+            reasignacion.reasignar_entrenador(db, id, datos.entrenador_id)
+            clase = service.obtener_clase(db, id)
+        else:
+            clase = service.cambiar_aforo(db, id, datos.aforo_maximo)
+
         if clase is None:
             raise reasignacion.ClaseNoEncontradaError("Clase no encontrada")
         respuesta = ClaseCambioResponse(clase=clase, reservas_canceladas=0)

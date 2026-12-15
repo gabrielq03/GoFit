@@ -1,6 +1,6 @@
-from datetime import time, timedelta
+from datetime import time, timedelta, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, func, DateTime
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -13,12 +13,14 @@ from app.clases.schemas import (
 
 from app.entrenadores.models import Entrenador
 
+from app.inscripciones.models import Inscripcion
+
 
 class EntrenadorNoEncontradoError(Exception):
     """El entrenador indicado no existe."""
 
 class ConflictoClaseError(Exception):
-    """El entrenador no puede impartir la clase solicitada."""
+    """El estado o las reservas impiden realizar el cambio solicitado."""
 
 def clases_solapadas(
     db: Session,
@@ -108,3 +110,44 @@ def obtener_clase(db: Session, clase_id: int) -> ClaseDetalleResponse | None:
         **datos_clase.model_dump(),
         entrenador=EntrenadorResumenResponse.model_validate(entrenador),
     )
+
+def _ahora_local(db: Session) -> datetime:
+    return db.execute(
+        select(func.timezone("Europe/Madrid", func.clock_timestamp(), type_=DateTime()))
+    ).scalar_one()
+
+
+def cambiar_aforo(db: Session, clase_id: int, aforo_maximo: int) -> ClaseDetalleResponse | None:
+    clase = db.get(Clase, clase_id, with_for_update=True, populate_existing=True)
+    if clase is None:
+        return None
+    if not clase.activa:
+        raise ConflictoClaseError("La clase está inactiva")
+
+    ahora = _ahora_local(db)
+    primera_fecha = ahora.date()
+    if clase.hora <= ahora.time():
+        primera_fecha += timedelta(days=1)
+
+    total_reservas = func.count()
+    consulta = (
+        select(Inscripcion.fecha_clase, total_reservas)
+        .where(
+            Inscripcion.clase_id == clase.id,
+            Inscripcion.fecha_clase >= primera_fecha,
+        )
+        .group_by(Inscripcion.fecha_clase)
+        .having(total_reservas > aforo_maximo)
+        .order_by(Inscripcion.fecha_clase)
+        .limit(1)
+    )
+    conflicto = db.execute(consulta).one_or_none()
+    if conflicto is not None:
+        fecha, total = conflicto
+        raise ConflictoClaseError(
+            f"El {fecha:%d/%m/%Y} hay {total} reservas y el nuevo aforo es {aforo_maximo}"
+        )
+
+    clase.aforo_maximo = aforo_maximo
+    db.flush()
+    return obtener_clase(db, clase_id)
