@@ -383,3 +383,32 @@ La ruta está disponible en Swagger (`/docs`).
 | `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
 | `409 Conflict` | El correo pertenece a otro entrenador activo o inactivo. La ficha conserva sus datos previos. |
 | `422 Unprocessable Entity` | El ID o el cuerpo son inválidos. |
+
+## US-07.5 · Dar de baja un entrenador
+
+`DELETE /entrenadores/{id}` da de baja a un entrenador: marca `activo` como `false`
+y conserva su ficha. El `id` de la URL debe ser un entero positivo. La ruta no
+recibe cuerpo.
+
+Repetir la baja de un entrenador que ya está inactivo también devuelve
+`204 No Content` y no cambia nada.
+La ruta está disponible en Swagger (`/docs`).
+
+Por ahora la baja solo cambia el estado de la ficha. La reasignación y la
+cancelación de las clases del entrenador se añadirán cuando estén disponibles
+las historias US-08.3 y US-08.6.
+
+### Ejemplo de petición `DELETE /entrenadores/2`
+
+La petición no lleva cuerpo.
+
+### Ejemplo de respuesta `204 No Content`
+
+La respuesta no lleva cuerpo. Para ver el resultado, `GET /entrenadores/2` devuelve
+la ficha con `"activo": false`.
+
+| Código | Motivo |
+| --- | --- |
+| `204 No Content` | El entrenador queda inactivo, o ya lo estaba. |
+| `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
+| `422 Unprocessable Entity` | El ID no es un entero positivo. |
