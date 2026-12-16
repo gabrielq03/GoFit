@@ -394,9 +394,19 @@ Repetir la baja de un entrenador que ya está inactivo también devuelve
 `204 No Content` y no cambia nada.
 La ruta está disponible en Swagger (`/docs`).
 
-Por ahora la baja solo cambia el estado de la ficha. La reasignación y la
-cancelación de las clases del entrenador se añadirán cuando estén disponibles
-las historias US-08.3 y US-08.6.
+### Clases del entrenador
+
+Al darlo de baja, cada clase activa del entrenador busca un sustituto entre los
+demás entrenadores activos. Se prueban por orden de ID y se asigna el primero
+que cumple las reglas de la US-08.3: sin solapamientos de horario y disponible
+en las fechas futuras con reservas. La clase conserva su horario, su aforo y
+sus reservas.
+
+La baja y todas las reasignaciones se guardan juntas. Si falla la escritura, se
+revierte toda la operación.
+
+Si ningún entrenador puede cubrir una clase, la clase conserva su entrenador
+actual. La cancelación de esas clases se añadirá con la US-08.6.
 
 ### Ejemplo de petición `DELETE /entrenadores/2`
 
