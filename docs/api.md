@@ -648,3 +648,67 @@ dentro de una única transacción. Si falla la operación, se recuperan
 los datos anteriores.
 
 La ruta está documentada en Swagger (`/docs`).
+
+## US-08.6 · Cancelar una clase
+
+`DELETE /clases/{id}` permite cancelar una clase semanal mediante
+su identificador.
+
+La operación establece `activa=false`, conserva la ficha de la clase
+y elimina las inscripciones correspondientes a fechas futuras.
+
+### Ejemplo de petición
+
+`DELETE /clases/15`
+
+La operación devuelve `204 No Content` sin cuerpo de respuesta.
+
+### Gestión de reservas
+
+- Se conservan las inscripciones de fechas pasadas.
+- Se conservan las inscripciones del día actual cuando la clase
+  ya ha comenzado.
+- Se eliminan las inscripciones del día actual cuando la clase
+  todavía no ha comenzado.
+- Se eliminan las inscripciones de fechas posteriores.
+- Se conservan las inscripciones pertenecientes a otras clases.
+
+La determinación de las reservas futuras utiliza la hora local
+del gimnasio (`Europe/Madrid`).
+
+### Consulta posterior
+
+La clase cancelada permanece disponible mediante `GET /clases/{id}`.
+
+También puede consultarse utilizando los siguientes filtros:
+
+- `GET /clases?estado=inactiva`
+- `GET /clases?estado=todas`
+
+La consulta predeterminada `GET /clases` devuelve únicamente
+las clases activas.
+
+### Respuestas
+
+| Código | Motivo |
+| --- | --- |
+| `204 No Content` | Clase cancelada correctamente o previamente inactiva. |
+| `404 Not Found` | La clase indicada no existe. |
+| `422 Unprocessable Entity` | El identificador es inválido. |
+
+### Integridad de los datos
+
+La cancelación es idempotente. Repetir la petición sobre una clase
+ya cancelada devuelve `204 No Content`.
+
+La desactivación de la clase y la retirada de sus inscripciones
+futuras se realizan dentro de una única transacción.
+
+Si falla la operación, se recuperan el estado anterior de la clase
+y sus inscripciones.
+
+El servicio de cancelación puede reutilizarse durante la baja de
+un entrenador cuando no se encuentre un sustituto disponible.
+
+La ruta está documentada en Swagger (`/docs`).
+

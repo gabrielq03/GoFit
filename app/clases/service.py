@@ -1,6 +1,6 @@
-from datetime import time, timedelta, datetime
+from datetime import time, timedelta, datetime, date
 
-from sqlalchemy import select, func, DateTime
+from sqlalchemy import select, func, DateTime, delete
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -124,12 +124,9 @@ def cambiar_aforo(db: Session, clase_id: int, aforo_maximo: int) -> ClaseDetalle
     if not clase.activa:
         raise ConflictoClaseError("La clase está inactiva")
 
-    ahora = _ahora_local(db)
-    primera_fecha = ahora.date()
-    if clase.hora <= ahora.time():
-        primera_fecha += timedelta(days=1)
-
+    primera_fecha = primera_fecha_futura(db, clase.hora)
     total_reservas = func.count()
+
     consulta = (
         select(Inscripcion.fecha_clase, total_reservas)
         .where(
@@ -142,6 +139,7 @@ def cambiar_aforo(db: Session, clase_id: int, aforo_maximo: int) -> ClaseDetalle
         .limit(1)
     )
     conflicto = db.execute(consulta).one_or_none()
+
     if conflicto is not None:
         fecha, total = conflicto
         raise ConflictoClaseError(
@@ -151,3 +149,44 @@ def cambiar_aforo(db: Session, clase_id: int, aforo_maximo: int) -> ClaseDetalle
     clase.aforo_maximo = aforo_maximo
     db.flush()
     return obtener_clase(db, clase_id)
+
+
+def primera_fecha_futura(db: Session, hora: time) -> date:
+
+    ahora = _ahora_local(db)
+
+    if hora > ahora.time():
+        return ahora.date()
+
+    return ahora.date() + timedelta(days=1)
+
+
+def cancelar_clase(db: Session, clase_id: int) -> Clase | None:
+    """Prepara la cancelación dentro de la transacción del llamador."""
+
+    db.flush() # para compatibilidad con us7.5
+
+    clase = db.get(
+        Clase,
+        clase_id,
+        with_for_update=True,
+        populate_existing=True,
+    )
+
+    if clase is None or not clase.activa:
+        return clase
+
+    primera_fecha = primera_fecha_futura(db, clase.hora)
+
+    db.execute(
+        delete(Inscripcion).where(
+            Inscripcion.clase_id == clase.id,
+            Inscripcion.fecha_clase >= primera_fecha,
+        )
+    )
+
+    clase.activa = False
+
+    db.flush()
+
+    return clase
