@@ -386,41 +386,109 @@ La ruta está disponible en Swagger (`/docs`).
 
 ## US-07.5 · Dar de baja un entrenador
 
-`DELETE /entrenadores/{id}` da de baja a un entrenador: marca `activo` como `false`
-y conserva su ficha. El `id` de la URL debe ser un entero positivo. La ruta no
-recibe cuerpo.
+`DELETE /entrenadores/{id}` marca al entrenador como inactivo mediante
+`activo=false` y conserva su ficha.
 
-Repetir la baja de un entrenador que ya está inactivo también devuelve
-`204 No Content` y no cambia nada.
-La ruta está disponible en Swagger (`/docs`).
+El `id` debe ser un entero positivo. La petición no recibe cuerpo.
 
-### Clases del entrenador
+La baja se puede realizar aunque el entrenador tenga clases activas.
+El sistema intenta cubrirlas automáticamente antes de cancelar aquellas
+que queden sin sustituto.
 
-Al darlo de baja, cada clase activa del entrenador busca un sustituto entre los
-demás entrenadores activos. Se prueban por orden de ID y se asigna el primero
-que cumple las reglas de la US-08.3: sin solapamientos de horario y disponible
-en las fechas futuras con reservas. La clase conserva su horario, su aforo y
-sus reservas.
+Repetir la baja de un entrenador inactivo devuelve `204 No Content`
+y mantiene el estado existente.
 
-La baja y todas las reasignaciones se guardan juntas. Si falla la escritura, se
-revierte toda la operación.
+### Selección automática de sustitutos
 
-Si ningún entrenador puede cubrir una clase, la clase conserva su entrenador
-actual. La cancelación de esas clases se añadirá con la US-08.6.
+Las clases activas del entrenador se procesan por ID ascendente.
 
-### Ejemplo de petición `DELETE /entrenadores/2`
+Para cada clase, el sistema realiza las siguientes operaciones.
+
+1. Obtiene los demás entrenadores activos.
+2. Excluye a quienes tengan clases activas que se solapen con el horario.
+3. Calcula los minutos de clase asignados a cada candidato ese día.
+4. Ordena los candidatos por minutos de trabajo ascendentes.
+5. En caso de empate, da prioridad al menor ID.
+6. Comprueba la disponibilidad del candidato según las reglas de US-08.3,
+   incluidas las fechas futuras con reservas.
+7. Si existe un conflicto, continúa con el siguiente candidato disponible.
+
+Las clases consecutivas son compatibles. Una clase puede comenzar
+exactamente cuando termina otra.
+
+Los entrenadores sin clases ese día tienen una carga de cero minutos.
+Las clases inactivas y las de otros días quedan fuera del cálculo.
+
+La carga de trabajo se recalcula después de cada reasignación.
+
+### Clases con sustituto
+
+Cuando se encuentra un entrenador disponible, se actualiza
+`entrenador_id` y la clase permanece activa.
+
+Se mantienen el horario, la duración, el aforo y las inscripciones
+existentes con sus identificadores y fechas.
+
+### Clases sin sustituto
+
+Si ningún candidato puede hacerse cargo de la clase, se aplica
+la cancelación definida en US-08.6.
+
+- La clase pasa a `activa=false`.
+- Se conserva el identificador de su entrenador original.
+- Se eliminan las inscripciones de fechas futuras.
+- Se conservan las inscripciones de clases ya iniciadas.
+
+Para las inscripciones del día actual se utiliza la hora de inicio
+de la clase en la zona horaria del gimnasio (`Europe/Madrid`).
+
+Una misma baja puede provocar tanto reasignaciones como cancelaciones.
+
+### Integridad de la operación
+
+La baja del entrenador, las reasignaciones, las cancelaciones y la
+eliminación de reservas futuras se confirman en una única transacción.
+
+Si se produce un error de base de datos, se revierte la operación
+completa.
+
+### Ejemplo de reasignación
+
+Se debe cubrir una clase de Pilates del lunes de 10:00 a 11:00.
+
+| Entrenador | Horario del lunes | Carga diaria | Disponible |
+| --- | --- | --- | --- |
+| Bruno | 09:30 - 10:30 | 60 minutos | No |
+| Carla | 11:00 - 13:30 | 150 minutos | Sí |
+| Diego | 08:00 - 10:00 | 120 minutos | Sí |
+
+Bruno queda excluido por solapamiento. Diego recibe la clase
+porque tiene menos minutos asignados que Carla.
+
+### Ejemplo de petición
+
+`DELETE /entrenadores/2`
 
 La petición no lleva cuerpo.
 
-### Ejemplo de respuesta `204 No Content`
+### Ejemplo de respuesta
 
-La respuesta no lleva cuerpo. Para ver el resultado, `GET /entrenadores/2` devuelve
-la ficha con `"activo": false`.
+`204 No Content`
+
+La respuesta no lleva cuerpo.
+
+Para comprobar el resultado, `GET /entrenadores/2` devuelve la ficha
+con `"activo": false`.
+
+Las clases canceladas se pueden consultar mediante
+`GET /clases?entrenador_id=2&estado=inactiva`.
+
+### Respuestas
 
 | Código | Motivo |
 | --- | --- |
-| `204 No Content` | El entrenador queda inactivo, o ya lo estaba. |
-| `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
+| `204 No Content` | El entrenador queda inactivo o ya lo estaba. |
+| `404 Not Found` | No existe un entrenador con el ID indicado. |
 | `422 Unprocessable Entity` | El ID no es un entero positivo. |
 
 
