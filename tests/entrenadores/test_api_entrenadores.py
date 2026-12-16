@@ -478,10 +478,12 @@ def test_baja_con_cobertura_parcial(client, db, entrenador_con_clases):
     db.refresh(clase_lunes)
     db.refresh(clase_martes)
     assert clase_lunes.entrenador_id == original.id
+    assert clase_lunes.activa is False
     assert clase_martes.entrenador_id == sustituto.id
+    assert clase_martes.activa is True
 
 
-def test_baja_sin_sustituto_conserva_las_clases(client, db, entrenador_con_clases):
+def test_baja_sin_sustituto_cancela_las_clases(client, db, entrenador_con_clases):
     original, clases = entrenador_con_clases
 
     respuesta = client.delete(f"/entrenadores/{original.id}")
@@ -492,17 +494,44 @@ def test_baja_sin_sustituto_conserva_las_clases(client, db, entrenador_con_clase
     for clase in clases:
         db.refresh(clase)
         assert clase.entrenador_id == original.id
-        assert clase.activa is True
+        assert clase.activa is False
 
 
-def test_repetir_la_baja_no_vuelve_a_procesar_las_clases(client, db, entrenador_con_clases):
-    original, clases = entrenador_con_clases
-    client.delete(f"/entrenadores/{original.id}")
-    _crear_entrenador(db, "Bruno")
+def test_baja_sin_sustituto_retira_solo_las_reservas_futuras(client, db, entrenador_con_clases):
+    original, (clase, _) = entrenador_con_clases
+    socio = Socio(nombre="Clara", apellidos="Prueba", email=f"{uuid4().hex}@example.com")
+    db.add(socio)
+    db.flush()
+    hoy = date.today()
+    futura = hoy + timedelta(days=(clase.dia_semana - hoy.isoweekday()) % 7 + 7)
+    pasada = futura - timedelta(days=28)
+    db.add_all(
+        [
+            Inscripcion(socio_id=socio.id, clase_id=clase.id, fecha_clase=fecha)
+            for fecha in (pasada, futura)
+        ]
+    )
+    db.flush()
 
     respuesta = client.delete(f"/entrenadores/{original.id}")
 
     assert respuesta.status_code == 204
+    fechas = set(db.scalars(select(Inscripcion.fecha_clase).where(Inscripcion.clase_id == clase.id)))
+    assert fechas == {pasada}
+
+
+def test_repetir_la_baja_no_vuelve_a_procesar_las_clases(client, db, entrenador_con_clases):
+    original, clases = entrenador_con_clases
+    sustituto = _crear_entrenador(db, "Bruno")
+    client.delete(f"/entrenadores/{original.id}")
     for clase in clases:
         db.refresh(clase)
-        assert clase.entrenador_id == original.id
+        assert clase.entrenador_id == sustituto.id
+    nuevo = _crear_clase(db, original, 3, time(12))
+
+    respuesta = client.delete(f"/entrenadores/{original.id}")
+
+    assert respuesta.status_code == 204
+    db.refresh(nuevo)
+    assert nuevo.entrenador_id == original.id
+    assert nuevo.activa is True
