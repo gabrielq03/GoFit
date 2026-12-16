@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Path, Query, Response
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -177,3 +177,46 @@ def editar_clase(
     except SQLAlchemyError:
         db.rollback()
         raise
+
+@router.delete(
+    "/{id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Cancelar una clase",
+    description=(
+        "Desactiva la clase y elimina sus inscripciones futuras. "
+        "Conserva las de fechas pasadas y las de hoy si la clase ya empezó "
+        "según la hora de Madrid. Repetir la cancelación devuelve 204."
+    ),
+    responses={
+        204: {"description": "Clase cancelada o ya inactiva. Respuesta sin cuerpo."},
+        404: {"description": "La clase no existe."},
+    },
+)
+def cancelar_clase(
+    id: int = Path(
+        gt=0,
+        le=MAX_ENTERO_POSTGRES,
+        description="ID de la clase.",
+    ),
+    db: Session = Depends(get_db),
+) -> Response:
+
+    try:
+        clase = service.cancelar_clase(db, id)
+
+        if clase is None:
+            db.rollback()
+
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Clase no encontrada",
+            )
+
+        db.commit()
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

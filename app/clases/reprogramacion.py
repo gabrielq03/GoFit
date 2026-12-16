@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from sqlalchemy import delete, extract, select
 from sqlalchemy.orm import Session
 
@@ -14,11 +12,7 @@ from app.inscripciones.models import Inscripcion
 
 def _cancelar_reservas_afectadas(db: Session, clase: Clase, datos: ClaseReprogramacion) -> int:
 
-    ahora = service._ahora_local(db)
-    primera_fecha = ahora.date()
-
-    if clase.hora <= ahora.time():
-        primera_fecha += timedelta(days=1)
+    primera_fecha = service.primera_fecha_futura(db, clase.hora)
 
     consulta = delete(Inscripcion).where(
         Inscripcion.clase_id == clase.id,
