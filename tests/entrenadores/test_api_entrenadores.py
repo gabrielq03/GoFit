@@ -1,15 +1,19 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, time, timedelta
 from threading import Barrier
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.clases.models import Clase
 from app.core.database import get_db
 from app.entrenadores.models import Entrenador
+from app.inscripciones.models import Inscripcion
 from app.main import app
+from app.socios.models import Socio
 
 
 @pytest.fixture
@@ -391,3 +395,114 @@ def test_dar_de_baja_rechaza_id_invalido(client, entrenador_id):
 
     assert respuesta.status_code == 422
     assert respuesta.json()["detail"][0]["loc"] == ["path", "id"]   
+
+def _crear_entrenador(db, nombre):
+    entrenador = Entrenador(
+        nombre=nombre, apellidos="Prueba", email=f"{uuid4().hex}@example.com"
+    )
+    db.add(entrenador)
+    db.flush()
+    return entrenador
+
+
+def _crear_clase(db, entrenador, dia_semana, hora):
+    clase = Clase(
+        nombre="Pilates",
+        entrenador_id=entrenador.id,
+        dia_semana=dia_semana,
+        hora=hora,
+        duracion_minutos=60,
+        aforo_maximo=12,
+    )
+    db.add(clase)
+    db.flush()
+    return clase
+
+
+@pytest.fixture
+def entrenador_con_clases(db):
+    db.execute(update(Entrenador).values(activo=False))
+    original = _crear_entrenador(db, "Ana")
+    clases = [
+        _crear_clase(db, original, 1, time(10)),
+        _crear_clase(db, original, 2, time(18)),
+    ]
+    return original, clases
+
+
+def test_baja_traspasa_las_clases_al_sustituto(client, db, entrenador_con_clases):
+    original, clases = entrenador_con_clases
+    sustituto = _crear_entrenador(db, "Bruno")
+
+    respuesta = client.delete(f"/entrenadores/{original.id}")
+
+    assert respuesta.status_code == 204
+    db.refresh(original)
+    assert original.activo is False
+    for clase in clases:
+        db.refresh(clase)
+        assert clase.entrenador_id == sustituto.id
+        assert clase.activa is True
+
+
+def test_baja_conserva_las_reservas_de_la_clase(client, db, entrenador_con_clases):
+    original, clases = entrenador_con_clases
+    sustituto = _crear_entrenador(db, "Bruno")
+    socio = Socio(nombre="Clara", apellidos="Prueba", email=f"{uuid4().hex}@example.com")
+    db.add(socio)
+    db.flush()
+    hoy = date.today()
+    fecha = hoy + timedelta(days=(clases[0].dia_semana - hoy.isoweekday()) % 7 + 7)
+    reserva = Inscripcion(socio_id=socio.id, clase_id=clases[0].id, fecha_clase=fecha)
+    db.add(reserva)
+    db.flush()
+
+    respuesta = client.delete(f"/entrenadores/{original.id}")
+
+    assert respuesta.status_code == 204
+    db.refresh(reserva)
+    assert reserva.clase_id == clases[0].id
+    assert reserva.fecha_clase == fecha
+    db.refresh(clases[0])
+    assert clases[0].entrenador_id == sustituto.id
+
+
+def test_baja_con_cobertura_parcial(client, db, entrenador_con_clases):
+    original, (clase_lunes, clase_martes) = entrenador_con_clases
+    sustituto = _crear_entrenador(db, "Bruno")
+    _crear_clase(db, sustituto, 1, time(10))
+
+    respuesta = client.delete(f"/entrenadores/{original.id}")
+
+    assert respuesta.status_code == 204
+    db.refresh(clase_lunes)
+    db.refresh(clase_martes)
+    assert clase_lunes.entrenador_id == original.id
+    assert clase_martes.entrenador_id == sustituto.id
+
+
+def test_baja_sin_sustituto_conserva_las_clases(client, db, entrenador_con_clases):
+    original, clases = entrenador_con_clases
+
+    respuesta = client.delete(f"/entrenadores/{original.id}")
+
+    assert respuesta.status_code == 204
+    db.refresh(original)
+    assert original.activo is False
+    for clase in clases:
+        db.refresh(clase)
+        assert clase.entrenador_id == original.id
+        assert clase.activa is True
+
+
+def test_repetir_la_baja_no_vuelve_a_procesar_las_clases(client, db, entrenador_con_clases):
+    original, clases = entrenador_con_clases
+    client.delete(f"/entrenadores/{original.id}")
+    _crear_entrenador(db, "Bruno")
+
+    respuesta = client.delete(f"/entrenadores/{original.id}")
+
+    assert respuesta.status_code == 204
+    for clase in clases:
+        db.refresh(clase)
+        assert clase.entrenador_id == original.id
