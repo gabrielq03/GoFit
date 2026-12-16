@@ -102,15 +102,32 @@ def editar_entrenador(
     "/{id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Dar de baja un entrenador",
+
+    description=(
+        "Conserva la ficha y marca al entrenador como inactivo. "
+        "Para cada clase activa busca un sustituto disponible, priorizando "
+        "menos minutos de clase ese día y, en caso de empate, el menor ID. "
+        "Si hay sustituto, conserva las reservas. Si nadie puede cubrirla, "
+        "desactiva la clase y elimina solo las reservas futuras. "
+        "Repetir la baja no vuelve a procesar las clases."
+    ),
+    response_description="Baja completada o entrenador ya inactivo. Sin cuerpo.",
+
     responses={
-        status.HTTP_404_NOT_FOUND: {"description": "Entrenador no encontrado."},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Entrenador no encontrado."
+        },
     },
 )
 def dar_de_baja_entrenador(
-    id: int = Path(gt=0, description="ID del entrenador. Debe ser un entero positivo."),
+    id: int = Path(
+        gt=0,
+        description="ID del entrenador. Debe ser un entero positivo.",
+    ),
     db: Session = Depends(get_db),
 ):
     entrenador = service.dar_de_baja_entrenador(db, id)
+
     if entrenador is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
