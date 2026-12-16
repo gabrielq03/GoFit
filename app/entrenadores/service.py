@@ -7,7 +7,7 @@ from app.entrenadores.schemas import EntrenadorCreate, EntrenadorUpdate
 
 from app.clases.models import Clase
 from app.clases.reasignacion import reasignar_entrenador
-from app.clases.service import ConflictoClaseError
+from app.clases.service import ConflictoClaseError, cancelar_clase
 
 class EmailDuplicadoError(Exception):
     """El correo ya pertenece a un entrenador."""
@@ -85,6 +85,8 @@ def _cubrir_clases(db: Session, entrenador_id: int) -> None:
             except ConflictoClaseError:
                 continue
             break
+        else:
+            cancelar_clase(db, clase_id)
 
 
 def dar_de_baja_entrenador(db: Session, entrenador_id: int) -> Entrenador | None:
