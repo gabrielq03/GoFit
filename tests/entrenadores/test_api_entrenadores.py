@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.clases.models import Clase
 from app.core.database import get_db
@@ -467,42 +468,393 @@ def test_baja_conserva_las_reservas_de_la_clase(client, db, entrenador_con_clase
     assert clases[0].entrenador_id == sustituto.id
 
 
-def test_baja_con_cobertura_parcial(client, db, entrenador_con_clases):
+def test_baja_con_cobertura_parcial(client,db,entrenador_con_clases):
+
     original, (clase_lunes, clase_martes) = entrenador_con_clases
+
     sustituto = _crear_entrenador(db, "Bruno")
+
     _crear_clase(db, sustituto, 1, time(10))
 
-    respuesta = client.delete(f"/entrenadores/{original.id}")
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
 
     assert respuesta.status_code == 204
+
     db.refresh(clase_lunes)
     db.refresh(clase_martes)
+
     assert clase_lunes.entrenador_id == original.id
     assert clase_martes.entrenador_id == sustituto.id
 
+    assert clase_lunes.activa is False
+    assert clase_martes.activa is True
 
-def test_baja_sin_sustituto_conserva_las_clases(client, db, entrenador_con_clases):
+
+def test_baja_sin_sustituto_cancela_las_clases(
+    client,
+    db,
+    entrenador_con_clases,
+):
+
     original, clases = entrenador_con_clases
 
-    respuesta = client.delete(f"/entrenadores/{original.id}")
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
 
     assert respuesta.status_code == 204
+
     db.refresh(original)
+
     assert original.activo is False
+
     for clase in clases:
+
         db.refresh(clase)
+
         assert clase.entrenador_id == original.id
-        assert clase.activa is True
+        assert clase.activa is False
 
 
-def test_repetir_la_baja_no_vuelve_a_procesar_las_clases(client, db, entrenador_con_clases):
+def test_repetir_la_baja_no_vuelve_a_procesar_las_clases(
+    client,
+    db,
+    entrenador_con_clases,
+):
+
     original, clases = entrenador_con_clases
+
     client.delete(f"/entrenadores/{original.id}")
+
     _crear_entrenador(db, "Bruno")
 
-    respuesta = client.delete(f"/entrenadores/{original.id}")
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
 
     assert respuesta.status_code == 204
+
     for clase in clases:
+
         db.refresh(clase)
+
         assert clase.entrenador_id == original.id
+
+        assert clase.activa is False
+
+
+def test_baja_prioriza_minutos_del_dia(
+    client,
+    db,
+    entrenador_con_clases,
+):
+
+    original, (lunes, _) = entrenador_con_clases
+
+    ocupado = _crear_entrenador(db, "Bruno")
+    carla = _crear_entrenador(db, "Carla")
+    diego = _crear_entrenador(db, "Diego")
+
+    # La clase que se debe cubrir es el lunes de 10 a 11.
+    _crear_clase(db, ocupado, 1, time(9, 30))
+
+    _crear_clase(db, carla, 1, time(11)).duracion_minutos = 150
+
+    _crear_clase(db, diego, 1, time(8))
+    _crear_clase(db, diego, 1, time(9))
+
+    # Estas dos clases no deben afectar a la carga del lunes.
+    _crear_clase(db, diego, 3, time(10))
+    _crear_clase(db, diego, 1, time(10)).activa = False
+
+    db.flush()
+
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
+
+    assert respuesta.status_code == 204
+
+    db.refresh(lunes)
+
+    assert lunes.activa is True
+    assert lunes.entrenador_id == diego.id
+
+
+def test_baja_desempata_por_id_y_recalcula_la_carga(
+    client,
+    db,
+    entrenador_con_clases,
+):
+
+    original, (primera, _) = entrenador_con_clases
+
+    segunda = _crear_clase(
+        db,
+        original,
+        1,
+        time(11),
+    )
+
+    bruno = _crear_entrenador(db, "Bruno")
+    carla = _crear_entrenador(db, "Carla")
+
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
+
+    assert respuesta.status_code == 204
+
+    db.refresh(primera)
+    db.refresh(segunda)
+
+    assert primera.entrenador_id == bruno.id
+    assert segunda.entrenador_id == carla.id
+
+
+def _crear_reserva(db, clase, fecha):
+
+    socio = Socio(
+        nombre="Eva",
+        apellidos="Prueba",
+        email=f"{uuid4().hex}@example.com",
+    )
+
+    db.add(socio)
+    db.flush()
+
+    reserva = Inscripcion(
+        socio_id=socio.id,
+        clase_id=clase.id,
+        fecha_clase=fecha,
+    )
+
+    db.add(reserva)
+    db.flush()
+
+    return reserva.id
+
+
+def test_baja_sin_cobertura_elimina_solo_reservas_futuras(
+    client,
+    db,
+    entrenador_con_clases,
+):
+
+    original, (lunes, _) = entrenador_con_clases
+
+    hoy = date.today()
+
+    este_lunes = hoy - timedelta(
+        days=hoy.weekday()
+    )
+
+    pasada = _crear_reserva(
+        db,
+        lunes,
+        este_lunes - timedelta(days=7),
+    )
+
+    futura = _crear_reserva(
+        db,
+        lunes,
+        este_lunes + timedelta(days=14),
+    )
+
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
+
+    assert respuesta.status_code == 204
+
+    db.refresh(lunes)
+
+    assert lunes.activa is False
+
+    assert db.get(Inscripcion, pasada) is not None
+    assert db.get(Inscripcion, futura) is None
+
+
+def test_error_al_confirmar_revierte_toda_la_baja(
+    client,
+    db,
+    entrenador_con_clases,
+    monkeypatch,
+):
+
+    original, (lunes, martes) = entrenador_con_clases
+
+    bruno = _crear_entrenador(db, "Bruno")
+
+    # Bruno puede cubrir el lunes, pero no el martes.
+    _crear_clase(db, bruno, 2, time(18))
+
+    hoy = date.today()
+
+    fecha = hoy + timedelta(
+        days=(2 - hoy.isoweekday()) % 7 + 7
+    )
+
+    reserva_id = _crear_reserva(
+        db,
+        martes,
+        fecha,
+    )
+
+    # Guardamos el estado inicial dentro del entorno de pruebas.
+    db.commit()
+
+    def fallar_al_confirmar():
+
+        # Comprobamos los cambios antes del commit final.
+        assert original.activo is False
+        assert lunes.entrenador_id == bruno.id
+        assert martes.activa is False
+        assert db.get(Inscripcion, reserva_id) is None
+
+        raise SQLAlchemyError("Fallo simulado")
+
+    monkeypatch.setattr(
+        db,
+        "commit",
+        fallar_al_confirmar,
+    )
+
+    with pytest.raises(
+        SQLAlchemyError,
+        match="Fallo simulado",
+    ):
+        client.delete(
+            f"/entrenadores/{original.id}"
+        )
+
+    db.refresh(original)
+    db.refresh(lunes)
+    db.refresh(martes)
+
+    assert original.activo is True
+    assert lunes.entrenador_id == original.id
+    assert martes.activa is True
+
+    assert db.get(Inscripcion, reserva_id) is not None
+
+
+def test_baja_y_alta_de_clase_simultaneas(
+    postgres_engine,
+    monkeypatch,
+):
+
+    barrera = Barrier(2, timeout=10)
+
+    nombre = f"Yoga-{uuid4().hex}"
+
+    def get_db_concurrente():
+
+        with Session(postgres_engine) as sesion:
+            barrera.wait()
+            yield sesion
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_db,
+        get_db_concurrente,
+    )
+
+    with Session(postgres_engine) as db:
+
+        id_original = _crear_entrenador(
+            db,
+            "Ana",
+        ).id
+
+        db.commit()
+
+    datos = {
+        "nombre": nombre,
+        "entrenador_id": id_original,
+        "dia_semana": 1,
+        "hora": "10:00",
+        "aforo_maximo": 12,
+    }
+
+    try:
+
+        with TestClient(app) as cliente, ThreadPoolExecutor(max_workers=2) as pool:
+
+            baja = pool.submit(
+                cliente.delete,
+                f"/entrenadores/{id_original}",
+            )
+
+            alta = pool.submit(
+                cliente.post,
+                "/clases",
+                json=datos,
+            )
+
+            assert baja.result().status_code == 204
+
+            codigo = alta.result().status_code
+
+            assert codigo in (201, 409)
+
+        with Session(postgres_engine) as db:
+
+            assert db.get(
+                Entrenador,
+                id_original,
+            ).activo is False
+
+            clase = db.scalar(
+                select(Clase).where(
+                    Clase.nombre == nombre
+                )
+            )
+
+            if codigo == 409:
+
+                assert clase is None
+
+            else:
+
+                assert clase is not None
+
+                assert (
+                    not clase.activa
+                    or clase.entrenador_id != id_original
+                )
+
+    finally:
+
+        with postgres_engine.begin() as conexion:
+
+            conexion.execute(
+                delete(Clase).where(
+                    Clase.nombre == nombre
+                )
+            )
+
+            conexion.execute(
+                delete(Entrenador).where(
+                    Entrenador.id == id_original
+                )
+            )
+
+
+def test_swagger_documenta_la_baja():
+
+    ruta = app.openapi()["paths"]["/entrenadores/{id}"]["delete"]
+
+    assert ruta["description"]
+
+    assert "requestBody" not in ruta
+
+    assert {
+        "204",
+        "404",
+        "422",
+    } <= ruta["responses"].keys()
+
+    assert "content" not in ruta["responses"]["204"]
