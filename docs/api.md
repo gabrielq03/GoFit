@@ -394,9 +394,19 @@ Repetir la baja de un entrenador que ya está inactivo también devuelve
 `204 No Content` y no cambia nada.
 La ruta está disponible en Swagger (`/docs`).
 
-Por ahora la baja solo cambia el estado de la ficha. La reasignación y la
-cancelación de las clases del entrenador se añadirán cuando estén disponibles
-las historias US-08.3 y US-08.6.
+### Clases del entrenador
+
+Al darlo de baja, cada clase activa del entrenador busca un sustituto entre los
+demás entrenadores activos. Se prueban por orden de ID y se asigna el primero
+que cumple las reglas de la US-08.3: sin solapamientos de horario y disponible
+en las fechas futuras con reservas. La clase conserva su horario, su aforo y
+sus reservas.
+
+La baja y todas las reasignaciones se guardan juntas. Si falla la escritura, se
+revierte toda la operación.
+
+Si ningún entrenador puede cubrir una clase, la clase conserva su entrenador
+actual. La cancelación de esas clases se añadirá con la US-08.6.
 
 ### Ejemplo de petición `DELETE /entrenadores/2`
 
@@ -412,3 +422,303 @@ la ficha con `"activo": false`.
 | `204 No Content` | El entrenador queda inactivo, o ya lo estaba. |
 | `404 Not Found` | El ID es válido y no existe un entrenador con ese ID. |
 | `422 Unprocessable Entity` | El ID no es un entero positivo. |
+
+
+## US-08.1 · Programar una clase
+
+`POST /clases` programa una clase semanal con un entrenador activo. El día
+va de `1` (lunes) a `7` (domingo). La hora corresponde al horario local del
+gimnasio y se indica sin zona horaria.
+
+<!-- ### NUEVO -->
+La clase debe empezar a las `08:00` o más tarde y terminar como máximo a las
+`22:00`. Su duración debe estar entre 1 y 240 minutos y su aforo debe ser mayor
+que cero.
+<!-- ### NUEVO -->
+
+`descripcion` es opcional y acepta `null`. Si se omite `duracion_minutos`,
+la clase dura 60 minutos. El sistema asigna el `id` y registra `activa=true`.
+
+### Ejemplo de petición
+
+```json
+{
+  "nombre": "Pilates",
+  "entrenador_id": 2,
+  "dia_semana": 1,
+  "hora": "18:00",
+  "aforo_maximo": 12
+}
+```
+
+### Ejemplo de respuesta `201 Created`
+
+```json
+{
+  "id": 15,
+  "nombre": "Pilates",
+  "entrenador_id": 2,
+  "dia_semana": 1,
+  "hora": "18:00:00",
+  "duracion_minutos": 60,
+  "aforo_maximo": 12,
+  "descripcion": null,
+  "activa": true
+}
+```
+
+<!-- ### NUEVO -->
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | El entrenador indicado no existe. |
+| `409 Conflict` | El entrenador está inactivo o ya tiene una clase activa que se solapa ese día. |
+| `422 Unprocessable Entity` | Datos inválidos, duración fuera de 1 a 240 minutos o clase fuera del horario del gimnasio. |
+<!-- ### NUEVO -->
+
+Dos clases del mismo entrenador pueden ser contiguas. Entrenadores distintos
+pueden impartir clases simultáneas. La ruta aparece en Swagger (`/docs`).
+
+## US-08.2 · Consultar el horario y la ficha de clase
+
+### Consultar el horario
+
+`GET /clases` devuelve `200 OK` y ordena las clases por día, hora e ID, en
+orden ascendente. Los tres filtros son opcionales y se pueden combinar.
+
+| Parámetro | Valores |
+| --- | --- |
+| `estado` | `activa` (por defecto), `inactiva` o `todas`. |
+| `dia_semana` | Entero de `1` (lunes) a `7` (domingo). |
+| `entrenador_id` | ID entero positivo del entrenador. |
+
+Por ejemplo, `GET /clases?dia_semana=1&entrenador_id=2&estado=todas` devuelve
+las clases del lunes del entrenador 2, tanto activas como inactivas. Si no
+hay coincidencias, devuelve `200 OK` con `[]`. Un filtro inválido devuelve
+`422 Unprocessable Entity`.
+
+### Consultar la ficha
+
+`GET /clases/{id}` devuelve `200 OK` con la ficha de una clase activa o
+inactiva. Incluye el ID, nombre y apellidos de su entrenador.
+
+Ejemplo de respuesta de `GET /clases/15`.
+
+```json
+{
+  "id": 15,
+  "nombre": "Pilates",
+  "entrenador_id": 2,
+  "dia_semana": 1,
+  "hora": "18:00:00",
+  "duracion_minutos": 60,
+  "aforo_maximo": 12,
+  "descripcion": null,
+  "activa": true,
+  "entrenador": {
+    "id": 2,
+    "nombre": "Ana",
+    "apellidos": "García"
+  }
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | No existe una clase con el ID indicado. |
+| `422 Unprocessable Entity` | El ID de la URL es inválido. |
+
+Las dos rutas aparecen en Swagger (`/docs`).
+
+## US-08.3 · Reasignar el entrenador de una clase
+
+`PATCH /clases/{id}` recibe `{"entrenador_id": 3}`. Devuelve `200 OK`
+con la ficha actualizada en `clase` y `reservas_canceladas: 0`.
+
+Se comprueba que la clase y el entrenador estén activos, que el horario
+semanal sea compatible y que el sustituto esté disponible en las fechas
+futuras con reservas. Las inscripciones conservan sus IDs y fechas.
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | La clase o el entrenador no existen. |
+| `409 Conflict` | La clase o el entrenador están inactivos, o hay un solapamiento. |
+| `422 Unprocessable Entity` | El ID o el cuerpo de la petición son inválidos. |
+
+La ficha muestra el entrenador actual de la serie. Con el esquema actual
+queda pendiente registrar qué entrenador impartió cada fecha pasada.
+
+La US-07.5 puede reutilizar la validación y la reasignación dentro de
+su propia transacción. La ruta aparece en Swagger (`/docs`).
+
+## US-08.4 · Modificar el aforo de una clase
+
+`PATCH /clases/{id}` acepta una operación por petición. Envía `aforo_maximo`
+para cambiar el aforo o `entrenador_id` para reasignar al entrenador.
+
+Ejemplo de cambio de aforo.
+
+```json
+{
+  "aforo_maximo": 8
+}
+```
+
+Devuelve `200 OK` con la ficha actualizada en `clase` y
+`reservas_canceladas: 0`. Se cuentan las inscripciones de cada
+`fecha_clase` por separado. La fecha de hoy cuenta si todavía no ha llegado
+la hora de inicio en la zona del gimnasio (`Europe/Madrid`). Si una fecha
+tiene exactamente tantas reservas como el nuevo aforo, queda completa.
+
+| Código | Motivo |
+| --- | --- |
+| `404 Not Found` | La clase indicada no existe. |
+| `409 Conflict` | La clase está inactiva o alguna fecha futura supera el nuevo aforo. Se conserva el aforo anterior. |
+| `422 Unprocessable Entity` | El ID o el aforo son inválidos, o el cuerpo incluye ambos cambios. |
+
+El cambio bloquea la fila de la clase durante el recuento y la escritura.
+La US-10 debe adquirir ese mismo bloqueo antes de comprobar plazas e
+insertar la inscripción. El cuerpo y las respuestas aparecen en Swagger
+(`/docs`).
+
+## US-08.5 · Reprogramar una clase
+
+`PATCH /clases/{id}` permite modificar el horario semanal de una clase activa.
+
+Los campos `dia_semana`, `hora` y `duracion_minutos` deben enviarse juntos.
+La reprogramación constituye una operación independiente del cambio de
+entrenador y de la modificación del aforo.
+
+Ejemplo de petición.
+
+```json
+{
+  "dia_semana": 2,
+  "hora": "18:00",
+  "duracion_minutos": 90
+}
+```
+
+### Reglas de programación
+
+- `dia_semana` admite valores del 1 (lunes) al 7 (domingo).
+- El horario debe quedar comprendido entre las 08:00 y las 22:00.
+- La duración debe estar comprendida entre 1 y 240 minutos.
+- El entrenador debe estar activo y disponible.
+- Se permiten clases consecutivas.
+- Se comprueban los solapamientos con las demás clases activas del entrenador.
+
+### Gestión de reservas
+
+Las reservas futuras se determinan utilizando el horario anterior de la
+clase y la hora local del gimnasio (`Europe/Madrid`).
+
+Un cambio de día conserva las reservas futuras compatibles con el nuevo
+día semanal cuando se mantienen la hora y la duración.
+
+Un cambio de hora o duración cancela las reservas futuras afectadas.
+
+Las inscripciones correspondientes a fechas pasadas y a clases que ya
+han comenzado se conservan.
+
+Repetir el mismo horario devuelve `200 OK` con `reservas_canceladas: 0`.
+
+### Ejemplo de respuesta
+
+```json
+{
+  "clase": {
+    "id": 15,
+    "nombre": "Pilates",
+    "entrenador_id": 2,
+    "dia_semana": 2,
+    "hora": "18:00:00",
+    "duracion_minutos": 90,
+    "aforo_maximo": 12,
+    "descripcion": null,
+    "activa": true,
+    "entrenador": {
+      "id": 2,
+      "nombre": "Ana",
+      "apellidos": "García"
+    }
+  },
+  "reservas_canceladas": 3
+}
+```
+
+| Código | Motivo |
+| --- | --- |
+| `200 OK` | Reprogramación realizada correctamente. |
+| `404 Not Found` | La clase indicada no existe. |
+| `409 Conflict` | Clase inactiva, entrenador no disponible o solapamiento. |
+| `422 Unprocessable Entity` | ID inválido, horario incorrecto o campos incompletos. |
+
+La actualización del horario y la cancelación de reservas se realizan
+dentro de una única transacción. Si falla la operación, se recuperan
+los datos anteriores.
+
+La ruta está documentada en Swagger (`/docs`).
+
+## US-08.6 · Cancelar una clase
+
+`DELETE /clases/{id}` permite cancelar una clase semanal mediante
+su identificador.
+
+La operación establece `activa=false`, conserva la ficha de la clase
+y elimina las inscripciones correspondientes a fechas futuras.
+
+### Ejemplo de petición
+
+`DELETE /clases/15`
+
+La operación devuelve `204 No Content` sin cuerpo de respuesta.
+
+### Gestión de reservas
+
+- Se conservan las inscripciones de fechas pasadas.
+- Se conservan las inscripciones del día actual cuando la clase
+  ya ha comenzado.
+- Se eliminan las inscripciones del día actual cuando la clase
+  todavía no ha comenzado.
+- Se eliminan las inscripciones de fechas posteriores.
+- Se conservan las inscripciones pertenecientes a otras clases.
+
+La determinación de las reservas futuras utiliza la hora local
+del gimnasio (`Europe/Madrid`).
+
+### Consulta posterior
+
+La clase cancelada permanece disponible mediante `GET /clases/{id}`.
+
+También puede consultarse utilizando los siguientes filtros:
+
+- `GET /clases?estado=inactiva`
+- `GET /clases?estado=todas`
+
+La consulta predeterminada `GET /clases` devuelve únicamente
+las clases activas.
+
+### Respuestas
+
+| Código | Motivo |
+| --- | --- |
+| `204 No Content` | Clase cancelada correctamente o previamente inactiva. |
+| `404 Not Found` | La clase indicada no existe. |
+| `422 Unprocessable Entity` | El identificador es inválido. |
+
+### Integridad de los datos
+
+La cancelación es idempotente. Repetir la petición sobre una clase
+ya cancelada devuelve `204 No Content`.
+
+La desactivación de la clase y la retirada de sus inscripciones
+futuras se realizan dentro de una única transacción.
+
+Si falla la operación, se recuperan el estado anterior de la clase
+y sus inscripciones.
+
+El servicio de cancelación puede reutilizarse durante la baja de
+un entrenador cuando no se encuentre un sustituto disponible.
+
+La ruta está documentada en Swagger (`/docs`).
+

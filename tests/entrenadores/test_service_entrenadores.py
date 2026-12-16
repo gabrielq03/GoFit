@@ -1,43 +1,116 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.clases.service import ConflictoClaseError
 from app.entrenadores import service
 
 
-def test_dar_de_baja_entrenador():
+def test_dar_de_baja_entrenador(monkeypatch):
     db = Mock(spec=Session)
     entrenador = Mock(activo=True)
     db.get.return_value = entrenador
+    cubrir = Mock()
+    monkeypatch.setattr(service, "_cubrir_clases", cubrir)
+
     resultado = service.dar_de_baja_entrenador(db, 1)
+
     assert resultado is entrenador
     assert entrenador.activo is False
+    db.flush.assert_called_once()
+    cubrir.assert_called_once_with(db, 1)
     db.commit.assert_called_once()
     db.refresh.assert_called_once_with(entrenador)
 
 
-def test_dar_de_baja_entrenador_inexistente():
+def test_dar_de_baja_entrenador_inexistente(monkeypatch):
     db = Mock(spec=Session)
     db.get.return_value = None
+    cubrir = Mock()
+    monkeypatch.setattr(service, "_cubrir_clases", cubrir)
+
     assert service.dar_de_baja_entrenador(db, 999999) is None
+    cubrir.assert_not_called()
     db.commit.assert_not_called()
 
 
-def test_dar_de_baja_entrenador_ya_inactivo():
+def test_dar_de_baja_entrenador_ya_inactivo(monkeypatch):
     db = Mock(spec=Session)
     entrenador = Mock(activo=False)
     db.get.return_value = entrenador
+    cubrir = Mock()
+    monkeypatch.setattr(service, "_cubrir_clases", cubrir)
+
     resultado = service.dar_de_baja_entrenador(db, 1)
+
     assert resultado is entrenador
+    cubrir.assert_not_called()
     db.commit.assert_not_called()
 
 
-def test_dar_de_baja_entrenador_con_error_hace_rollback():
+def test_dar_de_baja_entrenador_con_error_al_confirmar_hace_rollback(monkeypatch):
     db = Mock(spec=Session)
     db.get.return_value = Mock(activo=True)
     db.commit.side_effect = SQLAlchemyError("fallo")
+    monkeypatch.setattr(service, "_cubrir_clases", Mock())
+
     with pytest.raises(SQLAlchemyError):
         service.dar_de_baja_entrenador(db, 1)
+
     db.rollback.assert_called_once()
+
+
+def test_dar_de_baja_entrenador_con_error_al_reasignar_no_confirma(monkeypatch):
+    db = Mock(spec=Session)
+    db.get.return_value = Mock(activo=True)
+    monkeypatch.setattr(service, "_cubrir_clases", Mock(side_effect=SQLAlchemyError("fallo")))
+
+    with pytest.raises(SQLAlchemyError):
+        service.dar_de_baja_entrenador(db, 1)
+
+    db.commit.assert_not_called()
+    db.rollback.assert_called_once()
+
+
+def test_cubrir_clases_prueba_candidatos_hasta_encontrar_sustituto(monkeypatch):
+    db = Mock(spec=Session)
+    db.scalars.side_effect = [[10, 11], [2, 3]]
+
+    def reasignar(db_, clase_id, candidato_id):
+        if (clase_id, candidato_id) == (10, 2):
+            raise ConflictoClaseError("ocupado")
+
+    reasignar_mock = Mock(side_effect=reasignar)
+    monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+
+    service._cubrir_clases(db, 1)
+
+    assert reasignar_mock.call_args_list == [
+        call(db, 10, 2),
+        call(db, 10, 3),
+        call(db, 11, 2),
+    ]
+
+
+def test_cubrir_clases_sin_sustituto_no_falla(monkeypatch):
+    db = Mock(spec=Session)
+    db.scalars.side_effect = [[10], [2, 3]]
+    reasignar_mock = Mock(side_effect=ConflictoClaseError("ocupado"))
+    monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+
+    service._cubrir_clases(db, 1)
+
+    assert reasignar_mock.call_args_list == [call(db, 10, 2), call(db, 10, 3)]
+
+
+def test_cubrir_clases_sin_clases_no_reasigna(monkeypatch):
+    db = Mock(spec=Session)
+    db.scalars.side_effect = [[], [2, 3]]
+    reasignar_mock = Mock()
+    monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+
+    service._cubrir_clases(db, 1)
+
+    reasignar_mock.assert_not_called()

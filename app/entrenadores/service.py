@@ -5,6 +5,10 @@ from sqlalchemy.orm import Session
 from app.entrenadores.models import Entrenador
 from app.entrenadores.schemas import EntrenadorCreate, EntrenadorUpdate
 
+from app.clases.models import Clase
+from app.clases.reasignacion import reasignar_entrenador
+from app.clases.service import ConflictoClaseError
+
 class EmailDuplicadoError(Exception):
     """El correo ya pertenece a un entrenador."""
 
@@ -60,6 +64,29 @@ def actualizar_entrenador(db: Session, entrenador_id: int, datos: EntrenadorUpda
 
     return _guardar_entrenador(db, entrenador)
 
+def _cubrir_clases(db: Session, entrenador_id: int) -> None:
+    ids_clases = list(
+        db.scalars(
+            select(Clase.id)
+            .where(Clase.entrenador_id == entrenador_id, Clase.activa.is_(True))
+            .order_by(Clase.id)
+        )
+    )
+    ids_candidatos = list(
+        db.scalars(
+            select(Entrenador.id).where(Entrenador.activo.is_(True)).order_by(Entrenador.id)
+        )
+    )
+
+    for clase_id in ids_clases:
+        for candidato_id in ids_candidatos:
+            try:
+                reasignar_entrenador(db, clase_id, candidato_id)
+            except ConflictoClaseError:
+                continue
+            break
+
+
 def dar_de_baja_entrenador(db: Session, entrenador_id: int) -> Entrenador | None:
     entrenador = db.get(Entrenador, entrenador_id, with_for_update=True)
     if entrenador is None:
@@ -70,6 +97,8 @@ def dar_de_baja_entrenador(db: Session, entrenador_id: int) -> Entrenador | None
 
     entrenador.activo = False
     try:
+        db.flush()
+        _cubrir_clases(db, entrenador_id)
         db.commit()
     except SQLAlchemyError:
         db.rollback()
