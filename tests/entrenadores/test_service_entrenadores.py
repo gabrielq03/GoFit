@@ -75,41 +75,92 @@ def test_dar_de_baja_entrenador_con_error_al_reasignar_no_confirma(monkeypatch):
 
 
 def test_cubrir_clases_prueba_candidatos_hasta_encontrar_sustituto(monkeypatch):
+
     db = Mock(spec=Session)
-    db.scalars.side_effect = [[10, 11], [2, 3]]
+
+    clase_10 = Mock(id=10)
+    clase_11 = Mock(id=11)
+
+    db.scalars.return_value = [clase_10, clase_11]
+
+    candidatos = Mock(
+        side_effect=[
+            [2, 3],
+            [3, 2],
+        ]
+    )
+
+    monkeypatch.setattr(
+        service,
+        "_candidatos_disponibles",
+        candidatos,
+    )
 
     def reasignar(db_, clase_id, candidato_id):
+
         if (clase_id, candidato_id) == (10, 2):
             raise ConflictoClaseError("ocupado")
 
     reasignar_mock = Mock(side_effect=reasignar)
-    monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+
+    monkeypatch.setattr(
+        service,
+        "reasignar_entrenador",
+        reasignar_mock,
+    )
 
     service._cubrir_clases(db, 1)
 
     assert reasignar_mock.call_args_list == [
         call(db, 10, 2),
         call(db, 10, 3),
-        call(db, 11, 2),
+        call(db, 11, 3),
     ]
 
 
 def test_cubrir_clases_sin_sustituto_no_falla(monkeypatch):
+
     db = Mock(spec=Session)
-    db.scalars.side_effect = [[10], [2, 3]]
-    reasignar_mock = Mock(side_effect=ConflictoClaseError("ocupado"))
-    monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+
+    db.scalars.return_value = [Mock(id=10)]
+
+    monkeypatch.setattr(
+        service,
+        "_candidatos_disponibles",
+        Mock(return_value=[2, 3]),
+    )
+
+    reasignar_mock = Mock(
+        side_effect=ConflictoClaseError("ocupado")
+    )
+
+    monkeypatch.setattr(
+        service,
+        "reasignar_entrenador",
+        reasignar_mock,
+    )
 
     service._cubrir_clases(db, 1)
 
-    assert reasignar_mock.call_args_list == [call(db, 10, 2), call(db, 10, 3)]
+    assert reasignar_mock.call_args_list == [
+        call(db, 10, 2),
+        call(db, 10, 3),
+    ]
 
 
 def test_cubrir_clases_sin_clases_no_reasigna(monkeypatch):
+
     db = Mock(spec=Session)
-    db.scalars.side_effect = [[], [2, 3]]
+
+    db.scalars.return_value = []
+
     reasignar_mock = Mock()
-    monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+
+    monkeypatch.setattr(
+        service,
+        "reasignar_entrenador",
+        reasignar_mock,
+    )
 
     service._cubrir_clases(db, 1)
 

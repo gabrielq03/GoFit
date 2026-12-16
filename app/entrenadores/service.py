@@ -1,5 +1,5 @@
 from sqlalchemy.exc import SQLAlchemyError,IntegrityError
-from sqlalchemy import select
+from sqlalchemy import select, extract, func, and_
 from sqlalchemy.orm import Session
 
 from app.entrenadores.models import Entrenador
@@ -8,6 +8,8 @@ from app.entrenadores.schemas import EntrenadorCreate, EntrenadorUpdate
 from app.clases.models import Clase
 from app.clases.reasignacion import reasignar_entrenador
 from app.clases.service import ConflictoClaseError
+
+from app.clases.schemas import time_to_timedelta
 
 class EmailDuplicadoError(Exception):
     """El correo ya pertenece a un entrenador."""
@@ -64,26 +66,82 @@ def actualizar_entrenador(db: Session, entrenador_id: int, datos: EntrenadorUpda
 
     return _guardar_entrenador(db, entrenador)
 
-def _cubrir_clases(db: Session, entrenador_id: int) -> None:
-    ids_clases = list(
-        db.scalars(
-            select(Clase.id)
-            .where(Clase.entrenador_id == entrenador_id, Clase.activa.is_(True))
-            .order_by(Clase.id)
-        )
+def _candidatos_disponibles(db: Session,clase: Clase) -> list[int]:
+
+    inicio = time_to_timedelta(clase.hora).total_seconds()
+    fin = inicio + clase.duracion_minutos * 60
+
+    otro_inicio = extract("epoch", Clase.hora) # horas a segundos desde medianoche
+    otro_fin = otro_inicio + Clase.duracion_minutos * 60
+
+    solape = and_(
+        otro_inicio < fin,
+        otro_fin > inicio,
     )
-    ids_candidatos = list(
-        db.scalars(
-            select(Entrenador.id).where(Entrenador.activo.is_(True)).order_by(Entrenador.id)
+
+    # Si un entrenador no tiene minutos se trata como 0 minutos (coalesce ignora null)
+
+    carga_diaria = func.coalesce( 
+        func.sum(Clase.duracion_minutos),
+        0,
+    )
+
+    consulta = (
+        select(Entrenador.id)
+        .outerjoin( # para incluir a los entrenadores que tengan el dia libre
+            Clase,
+            and_(
+                Clase.entrenador_id == Entrenador.id,
+                Clase.activa.is_(True),
+                Clase.dia_semana == clase.dia_semana,
+            ),
+        )
+        .where(
+            Entrenador.activo.is_(True),
+            Entrenador.id != clase.entrenador_id,
+        )
+        .group_by(Entrenador.id)
+        .having(
+            func.count(Clase.id).filter(solape) == 0 # 
+        )
+        .order_by(
+            carga_diaria,
+            Entrenador.id, # ascendente por defecto
         )
     )
 
-    for clase_id in ids_clases:
-        for candidato_id in ids_candidatos:
+    return list(db.scalars(consulta))
+
+
+def _cubrir_clases(db: Session,entrenador_id: int) -> None:
+
+    consulta = (
+        select(Clase)
+        .where(
+            Clase.entrenador_id == entrenador_id,
+            Clase.activa.is_(True),
+        )
+        .order_by(Clase.id)
+    )
+
+    clases = list(db.scalars(consulta))
+
+    for clase in clases:
+
+        candidatos = _candidatos_disponibles(db, clase)
+
+        for candidato_id in candidatos:
+
             try:
-                reasignar_entrenador(db, clase_id, candidato_id)
+                reasignar_entrenador(
+                    db,
+                    clase.id,
+                    candidato_id,
+                )
+
             except ConflictoClaseError:
                 continue
+
             break
 
 
@@ -106,3 +164,4 @@ def dar_de_baja_entrenador(db: Session, entrenador_id: int) -> Entrenador | None
 
     db.refresh(entrenador)
     return entrenador
+
