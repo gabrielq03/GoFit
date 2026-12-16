@@ -7,7 +7,7 @@ from app.entrenadores.schemas import EntrenadorCreate, EntrenadorUpdate
 
 from app.clases.models import Clase
 from app.clases.reasignacion import reasignar_entrenador
-from app.clases.service import ConflictoClaseError
+from app.clases.service import ConflictoClaseError, cancelar_clase
 
 from app.clases.schemas import time_to_timedelta
 
@@ -80,7 +80,6 @@ def _candidatos_disponibles(db: Session,clase: Clase) -> list[int]:
     )
 
     # Si un entrenador no tiene minutos se trata como 0 minutos (coalesce ignora null)
-
     carga_diaria = func.coalesce( 
         func.sum(Clase.duracion_minutos),
         0,
@@ -113,7 +112,7 @@ def _candidatos_disponibles(db: Session,clase: Clase) -> list[int]:
     return list(db.scalars(consulta))
 
 
-def _cubrir_clases(db: Session,entrenador_id: int) -> None:
+def _cubrir_clases(db: Session, entrenador_id: int) -> None:
 
     consulta = (
         select(Clase)
@@ -143,6 +142,22 @@ def _cubrir_clases(db: Session,entrenador_id: int) -> None:
                 continue
 
             break
+
+        else:
+            # comprobar estado actual (caso de más recepcionistas)
+            actual = db.get(
+                Clase,
+                clase.id,
+                with_for_update=True,
+                populate_existing=True,
+            )
+
+            if (
+                actual is not None
+                and actual.activa
+                and actual.entrenador_id == entrenador_id
+            ):
+                cancelar_clase(db, actual.id)
 
 
 def dar_de_baja_entrenador(db: Session, entrenador_id: int) -> Entrenador | None:

@@ -467,42 +467,78 @@ def test_baja_conserva_las_reservas_de_la_clase(client, db, entrenador_con_clase
     assert clases[0].entrenador_id == sustituto.id
 
 
-def test_baja_con_cobertura_parcial(client, db, entrenador_con_clases):
+def test_baja_con_cobertura_parcial(client,db,entrenador_con_clases):
+
     original, (clase_lunes, clase_martes) = entrenador_con_clases
+
     sustituto = _crear_entrenador(db, "Bruno")
+
     _crear_clase(db, sustituto, 1, time(10))
 
-    respuesta = client.delete(f"/entrenadores/{original.id}")
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
 
     assert respuesta.status_code == 204
+
     db.refresh(clase_lunes)
     db.refresh(clase_martes)
+
     assert clase_lunes.entrenador_id == original.id
     assert clase_martes.entrenador_id == sustituto.id
 
+    assert clase_lunes.activa is False
+    assert clase_martes.activa is True
 
-def test_baja_sin_sustituto_conserva_las_clases(client, db, entrenador_con_clases):
+
+def test_baja_sin_sustituto_cancela_las_clases(
+    client,
+    db,
+    entrenador_con_clases,
+):
+
     original, clases = entrenador_con_clases
 
-    respuesta = client.delete(f"/entrenadores/{original.id}")
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
 
     assert respuesta.status_code == 204
+
     db.refresh(original)
+
     assert original.activo is False
+
     for clase in clases:
+
         db.refresh(clase)
+
         assert clase.entrenador_id == original.id
-        assert clase.activa is True
+        assert clase.activa is False
 
 
-def test_repetir_la_baja_no_vuelve_a_procesar_las_clases(client, db, entrenador_con_clases):
+def test_repetir_la_baja_no_vuelve_a_procesar_las_clases(
+    client,
+    db,
+    entrenador_con_clases,
+):
+
     original, clases = entrenador_con_clases
+
     client.delete(f"/entrenadores/{original.id}")
+
     _crear_entrenador(db, "Bruno")
 
-    respuesta = client.delete(f"/entrenadores/{original.id}")
+    respuesta = client.delete(
+        f"/entrenadores/{original.id}"
+    )
 
     assert respuesta.status_code == 204
+
     for clase in clases:
+
         db.refresh(clase)
+
         assert clase.entrenador_id == original.id
+
+        assert clase.activa is False
