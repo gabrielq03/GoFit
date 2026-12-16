@@ -405,8 +405,11 @@ sus reservas.
 La baja y todas las reasignaciones se guardan juntas. Si falla la escritura, se
 revierte toda la operación.
 
-Si ningún entrenador puede cubrir una clase, la clase conserva su entrenador
-actual. La cancelación de esas clases se añadirá con la US-08.6.
+Si ningún entrenador puede cubrir una clase, se cancela con las reglas de la
+US-08.6: la clase queda inactiva, conserva su entrenador y su horario, y se
+eliminan sus reservas futuras. Se conservan las reservas de fechas ya pasadas
+y de clases ya iniciadas. Las clases que sí encontraron sustituto siguen
+activas.
 
 ### Ejemplo de petición `DELETE /entrenadores/2`
 
