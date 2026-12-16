@@ -84,6 +84,8 @@ def test_cubrir_clases_prueba_candidatos_hasta_encontrar_sustituto(monkeypatch):
 
     reasignar_mock = Mock(side_effect=reasignar)
     monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+    cancelar = Mock()
+    monkeypatch.setattr(service, "cancelar_clase", cancelar)
 
     service._cubrir_clases(db, 1)
 
@@ -92,25 +94,46 @@ def test_cubrir_clases_prueba_candidatos_hasta_encontrar_sustituto(monkeypatch):
         call(db, 10, 3),
         call(db, 11, 2),
     ]
+    cancelar.assert_not_called()
 
 
-def test_cubrir_clases_sin_sustituto_no_falla(monkeypatch):
+def test_cubrir_clases_sin_sustituto_cancela_la_clase(monkeypatch):
     db = Mock(spec=Session)
     db.scalars.side_effect = [[10], [2, 3]]
     reasignar_mock = Mock(side_effect=ConflictoClaseError("ocupado"))
     monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+    cancelar = Mock()
+    monkeypatch.setattr(service, "cancelar_clase", cancelar)
 
     service._cubrir_clases(db, 1)
 
     assert reasignar_mock.call_args_list == [call(db, 10, 2), call(db, 10, 3)]
+    cancelar.assert_called_once_with(db, 10)
 
 
-def test_cubrir_clases_sin_clases_no_reasigna(monkeypatch):
+def test_cubrir_clases_sin_candidatos_cancela_la_clase(monkeypatch):
     db = Mock(spec=Session)
-    db.scalars.side_effect = [[], [2, 3]]
+    db.scalars.side_effect = [[10, 11], []]
     reasignar_mock = Mock()
     monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+    cancelar = Mock()
+    monkeypatch.setattr(service, "cancelar_clase", cancelar)
 
     service._cubrir_clases(db, 1)
 
     reasignar_mock.assert_not_called()
+    assert cancelar.call_args_list == [call(db, 10), call(db, 11)]
+
+
+def test_cubrir_clases_sin_clases_no_hace_nada(monkeypatch):
+    db = Mock(spec=Session)
+    db.scalars.side_effect = [[], [2, 3]]
+    reasignar_mock = Mock()
+    monkeypatch.setattr(service, "reasignar_entrenador", reasignar_mock)
+    cancelar = Mock()
+    monkeypatch.setattr(service, "cancelar_clase", cancelar)
+
+    service._cubrir_clases(db, 1)
+
+    reasignar_mock.assert_not_called()
+    cancelar.assert_not_called()
